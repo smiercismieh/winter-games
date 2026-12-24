@@ -60,9 +60,9 @@ export function paintScene(g, cam, track, { things, torches }) {
   const { left, right, top, bottom } = cam;
   const rand = seeded(track.n);
   const base = g.createLinearGradient(left, top, right, bottom);
-  base.addColorStop(0, '#fff0e2');
-  base.addColorStop(0.45, '#f7e3ee');
-  base.addColorStop(1, '#cfd4f4');
+  base.addColorStop(0, cam.film ? '#d9d8ee' : '#fff0e2');
+  base.addColorStop(0.45, cam.film ? '#cbcfea' : '#f7e3ee');
+  base.addColorStop(1, cam.film ? '#b9c2e8' : '#cfd4f4');
   g.fillStyle = base;
   g.fillRect(left, top, right - left, bottom - top);
   // Fałdy śniegu: jasny grzbiet i fioletowy cień pod nim
@@ -78,8 +78,8 @@ export function paintScene(g, cam, track, { things, torches }) {
   g.lineJoin = 'round';
   g.lineCap = 'round';
   const layers = [
-    [WALL * 2 + 14, 'rgba(120,124,198,.34)', 7, 10], [WALL * 2 + 12, '#fffaf4', 0, 0], [WALL * 2 - 8, '#e6def2', 0, 0],
-    [HALF * 2 + 16, '#b4b6e2', -3, -4], [HALF * 2 + 6, '#d9dbf3', 0, 0], [HALF * 2 - 24, '#e4e4f8', 0, 0],
+    [WALL * 2 + 14, 'rgba(120,124,198,.34)', 7, 10], [WALL * 2 + 12, '#fffaf4', 0, 0], [WALL * 2 - 8, cam.film ? '#ccd0ee' : '#e6def2', 0, 0],
+    [HALF * 2 + 16, cam.film ? '#6f77bd' : '#b4b6e2', -3, -4], [HALF * 2 + 6, cam.film ? '#99a2d6' : '#d9dbf3', 0, 0], [HALF * 2 - 24, cam.film ? '#a6afde' : '#e4e4f8', 0, 0],
   ];
   for (const [width, color, dx, dy] of layers) {
     g.save();
@@ -106,7 +106,7 @@ export function paintScene(g, cam, track, { things, torches }) {
   // Koleiny
   g.lineWidth = 3;
   for (const [side, wave, color] of [[-31, 5, .3], [-22, 6, .22], [-8, 7, .34], [2, 7, .26], [14, 6, .32], [25, 5, .24], [34, 3, .3]]) {
-    g.strokeStyle = `rgba(150,155,214,${color})`;
+    g.strokeStyle = cam.film ? `rgba(98,106,182,${color + 0.08})` : `rgba(150,155,214,${color})`;
     road(g, track, 0, track.n, side, wave);
     g.stroke();
   }
@@ -119,6 +119,7 @@ export function paintScene(g, cam, track, { things, torches }) {
     else if (t.kind === 'house') paintHouse(g, t);
     else paintSnowman(g, t);
   }
+  if (cam.film) return;
   const sun = g.createRadialGradient(left, top, 0, left, top, (right - left) * 0.8);
   sun.addColorStop(0, 'rgba(255,190,120,.42)');
   sun.addColorStop(1, 'rgba(255,190,120,0)');
@@ -129,7 +130,7 @@ export function paintScene(g, cam, track, { things, torches }) {
 function paintIce(g, track, a, b, rand) {
   g.save();
   g.lineCap = 'butt';
-  for (const [w, color] of [[HALF * 2 + 4, '#8fc3e4'], [HALF * 2 - 4, '#b9e6f6'], [HALF, 'rgba(231,250,255,.65)']]) {
+  for (const [w, color] of [[HALF * 2 + 4, '#4f9fd4'], [HALF * 2 - 4, '#7ccdf0'], [HALF * 1.1, 'rgba(178,236,255,.6)'], [HALF * 0.5, 'rgba(231,250,255,.5)']]) {
     g.strokeStyle = color;
     g.lineWidth = w;
     road(g, track, a, b);
