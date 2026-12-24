@@ -1,0 +1,11 @@
+{
+  "title": "Siatkogluty",
+  "description": "Odbijaj głową, nie daj piłce spaść po swojej stronie. Najwyżej trzy odbicia, gra do 11 z przewagą dwóch.",
+  "order": 1,
+  "accent": "#d32f4e",
+  "keys": [
+    { "buttons": ["left", "right"], "label": "ruch" },
+    { "buttons": ["up"], "label": "skok (przytrzymaj, by skoczyć wyżej)" }
+  ],
+  "touch": { "pad": ["left", "right"], "buttons": ["up"] }
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#152450">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>GORLICJADA</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/grandstander-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body data-screen="hub">
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<main id="hub">
+  <h1>GORLICJADA</h1>
+  <div class="bank" id="bank">
+    <svg class="bank-edge" viewBox="0 0 1440 70" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 40C150 8 300 4 470 26s330 34 520 12 300-34 450-6V72H0Z"/>
+    </svg>
+    <div class="bank-in">
+      <section class="pick" aria-labelledby="game-title">
+        <nav id="games" aria-label="Gry"></nav>
+        <h2 id="game-title"></h2>
+        <p id="game-desc"></p>
+        <div id="actions"></div>
+      </section>
+      <section class="room" id="room" aria-label="Gracze"></section>
+    </div>
+    <p class="keys" id="hub-keys"><span><kbd>←</kbd><kbd>→</kbd> wybór</span><span><kbd>Enter</kbd> start</span><span><kbd>M</kbd> dźwięk</span><span><kbd>F</kbd> pełny ekran</span></p>
+  </div>
+</main>
+
+<div id="game" hidden>
+  <div class="side left"><span class="name"></span><span class="score">0</span></div>
+  <button id="pause-btn" type="button" aria-label="Pauza (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+  <div class="side right"><span class="name"></span><span class="score">0</span></div>
+  <div id="count" aria-live="assertive"></div>
+  <div id="help"></div>
+  <div id="touch"></div>
+</div>
+
+<div id="overlay" hidden></div>
+<div id="toast" role="status"></div>
+<div id="rotate"><p>Obróć telefon poziomo</p></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

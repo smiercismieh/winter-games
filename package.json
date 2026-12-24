@@ -1,0 +1,23 @@
+{
+  "name": "winter-games",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Świąteczne minigierki przeglądarkowe dla dwóch osób po sieci lokalnej",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js --open",
+    "dev": "node --watch server/index.js",
+    "test": "node --test tests/*.test.js",
+    "e2e": "node tools/e2e.js"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

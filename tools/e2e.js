@@ -1,0 +1,217 @@
+// Test w prawdziwej przeglądarce: node tools/e2e.js [id-gry]
+// Dwa okna, sama klawiatura, pełny mecz po sieci. Zrzuty ekranu trafiają do .e2e/.
+import assert from 'node:assert/strict';
+import { mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { createApp, ROOT } from '../server/app.js';
+
+const out = join(ROOT, '.e2e');
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out);
+
+const server = await createApp({ port: 0, tallyFile: join(out, 'tally.json') });
+const url = `http://localhost:${server.port}`;
+const gameId = process.argv[2] ?? server.games.at(-1).id;
+const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
+const errors = [];
+const log = (msg) => console.log(`  ok  ${msg}`);
+
+async function open(name, options) {
+  const context = await browser.newContext(options);
+  await context.addInitScript((id) => localStorage.setItem('gorlicjada.game', id), gameId);
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(`${name}: ${e.stack}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !/ERR_|WebSocket/.test(m.text())) errors.push(`${name}: ${m.text()}`); });
+  await page.goto(url);
+  await page.waitForSelector('#field');
+  await page.keyboard.type(name);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__app.attract);
+  return page;
+}
+
+const shot = (page, name) => page.screenshot({ path: join(out, `${name}.png`) });
+const info = (page) => page.evaluate(() => { const s = window.__app.play?.session; return s && { ...s.info, tick: s.match.tick, stats: s.stats }; });
+const status = (page, st) => page.waitForFunction((x) => window.__app.play?.session.info.status === x, st, { timeout: 15000 });
+const focused = (page) => page.evaluate(() => (document.activeElement?.matches('button') ? document.activeElement.textContent : ''));
+
+/** Wciska klawisze za gracza: bot gry steruje przez to samo wejście co człowiek. */
+const autopilot = (page, level) => page.evaluate(async ({ id, level }) => {
+  const { bot, createBotMemory } = await import(`/games/${id}/bot.js`);
+  const app = window.__app;
+  const memory = createBotMemory(Math.floor(Math.random() * 1e6), level);
+  app.input.read = () => (app.play ? bot(app.play.session.match.state, app.play.seat, memory) : 0);
+}, { id: gameId, level });
+
+try {
+  const a = await open('Maciek', { viewport: { width: 1440, height: 900 } });
+  await a.reload();
+  await a.waitForFunction(() => window.__app?.attract && window.__app.online);
+  await a.waitForTimeout(2500);
+  await shot(a, '01-menu-solo');
+  assert.match(await focused(a), /solo/, 'po starcie zaznaczony jest pierwszy przycisk');
+
+  // Solo, sama klawiatura
+  await a.keyboard.press('Enter');
+  await shot(a, '02-poziom');
+  await a.keyboard.press('ArrowDown');
+  await a.keyboard.press('Enter');
+  await status(a, 'countdown');
+  await a.waitForTimeout(700);
+  await shot(a, '03-odliczanie');
+  await status(a, 'playing');
+  await a.keyboard.press('Escape');
+  await status(a, 'paused');
+  await shot(a, '04-pauza');
+  await a.keyboard.press('ArrowUp');
+  assert.match(await focused(a), /menu|dalej/i);
+  await a.keyboard.press('Escape');
+  await status(a, 'countdown');
+  await a.keyboard.press('KeyP');
+  await a.evaluate(() => [...document.querySelectorAll('#overlay .btn')].at(-1).focus());
+  await a.keyboard.press('Enter');
+  await a.waitForSelector('#hub:not([hidden])');
+  log('menu i solo z klawiatury');
+
+  // Dwie osoby na jednej klawiaturze: każda steruje swoją postacią
+  await a.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /klawiatura/.test(x.textContent)).focus());
+  await a.keyboard.press('Enter');
+  await status(a, 'playing');
+  await a.waitForTimeout(300);
+  await shot(a, '04-jedna-klawiatura');
+  const inputs = await a.evaluate(() => {
+    const seen = [];
+    const { input } = window.__app;
+    for (const code of ['KeyD', 'ArrowLeft']) {
+      dispatchEvent(new KeyboardEvent('keydown', { code }));
+      seen.push([input.held[0], input.held[1]]);
+      dispatchEvent(new KeyboardEvent('keyup', { code }));
+    }
+    return seen;
+  });
+  assert.deepEqual(inputs, [[2, 0], [0, 1]]);
+  await a.keyboard.press('Escape');
+  await a.keyboard.press('ArrowUp');
+  await a.evaluate(() => [...document.querySelectorAll('#overlay .btn')].at(-1).focus());
+  await a.keyboard.press('Enter');
+  await a.waitForSelector('#hub:not([hidden])');
+  log('dwie osoby na jednej klawiaturze');
+
+  // Drugi gracz dołącza i gramy po sieci
+  const b = await open('Brat', { viewport: { width: 1280, height: 720 } });
+  await a.waitForFunction(() => window.__app.lobby.players.every((p) => p?.online));
+  await a.waitForTimeout(600);
+  await shot(a, '05-menu-we-dwoje');
+  await a.evaluate(() => document.querySelector('#actions .btn').focus());
+  await a.keyboard.press('Enter');
+  await b.waitForSelector('#overlay .btn');
+  await b.waitForTimeout(300);
+  await shot(b, '06-zaproszenie');
+  await b.keyboard.press('Enter');
+  await Promise.all([status(a, 'playing'), status(b, 'playing')]);
+  log('zaproszenie i start meczu');
+
+  await autopilot(a, 1);
+  await autopilot(b, 0);
+  await a.waitForTimeout(4000);
+  for (let i = 1; i <= 4; i++) {
+    await Promise.all([shot(a, `07-mecz-a${i}`), shot(b, `07-mecz-b${i}`)]);
+    await a.waitForTimeout(1300);
+  }
+  const [ia, ib] = [await info(a), await info(b)];
+  assert.ok(Math.abs(ia.tick - ib.tick) < 20, `zegary obu graczy są blisko: ${ia.tick} i ${ib.tick}`);
+  assert.deepEqual(ia.score, ib.score);
+  console.log('      wyprzedzenie i poprawki predykcji:', JSON.stringify(ia.stats), JSON.stringify(ib.stats));
+  log('oba okna widzą ten sam mecz');
+
+  await b.keyboard.press('Escape');
+  await Promise.all([status(a, 'paused'), status(b, 'paused')]);
+  await a.waitForTimeout(300);
+  await shot(a, '08-pauza-drugiego');
+  await b.keyboard.press('Escape');
+  await status(a, 'playing');
+  log('pauza i wznowienie');
+
+  await b.reload();
+  await a.waitForTimeout(250);
+  await Promise.all([status(a, 'playing'), status(b, 'playing')]);
+  await autopilot(b, 0);
+  log('powrót do meczu po odświeżeniu strony');
+
+  // Do końca meczu, przyspieszonego przez serwer
+  const { match } = server.room.session;
+  const mod = await import(`../games/${gameId}/bot.js`);
+  const memory = [mod.createBotMemory(11, 2), mod.createBotMemory(12, 0)];
+  for (let i = 0; i < 400000 && match.state.winner === null; i++) {
+    const inputs = [mod.bot(match.state, 0, memory[0]), mod.bot(match.state, 1, memory[1])];
+    const again = JSON.parse(JSON.stringify(match.state));
+    match.sim.step(match.state, inputs);
+    if (match.state.winner !== null) { match.state = again; break; } // ostatni punkt rozgrywają przeglądarki
+  }
+  const end = Date.now() + 240000;
+  while (Date.now() < end && !(await a.evaluate(() => window.__app.play?.showResult))) await a.waitForTimeout(400);
+  await a.waitForTimeout(400);
+  await Promise.all([shot(a, '09-wynik-a'), shot(b, '09-wynik-b')]);
+  assert.equal((await info(a)).status, 'over');
+  const wins = await a.evaluate(() => window.__app.lobby.players.map((p) => p.wins));
+  assert.equal(wins[0] + wins[1], 1, 'wygrana zapisana raz');
+  await a.keyboard.press('Enter');
+  await b.waitForTimeout(400);
+  await shot(b, '10-rewanz');
+  await b.keyboard.press('Enter');
+  await Promise.all([status(a, 'countdown'), status(b, 'countdown')]);
+  assert.deepEqual((await info(a)).score, [0, 0]);
+  log('koniec meczu, zapis wygranej i rewanż');
+
+  await b.context().close();
+  await a.waitForSelector('#overlay .btn');
+  await a.waitForTimeout(300);
+  await shot(a, '11-rozlaczony');
+  await a.keyboard.press('Enter');
+  await a.waitForSelector('#hub:not([hidden])');
+  log('rozłączenie drugiego gracza');
+
+  // Zaproszenie w trakcie gry solo wstrzymuje ją i przenosi do wspólnego meczu
+  const d = await open('Brat', { viewport: { width: 1280, height: 720 } });
+  await a.waitForFunction(() => window.__app.lobby.players.every((p) => p?.online));
+  await d.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /solo/.test(x.textContent)).focus());
+  await d.keyboard.press('Enter');
+  await d.keyboard.press('Enter');
+  await status(d, 'playing');
+  await a.evaluate(() => document.querySelector('#actions .btn').focus());
+  await a.keyboard.press('Enter');
+  await status(d, 'paused');
+  assert.match(await focused(d), /Gramy/);
+  await d.keyboard.press('Enter');
+  await status(a, 'playing');
+  assert.equal(await d.evaluate(() => window.__app.play.mode), 'net');
+  await d.context().close();
+  await a.waitForSelector('#overlay .btn');
+  await a.keyboard.press('Enter');
+  await a.waitForSelector('#hub:not([hidden])');
+  log('zaproszenie w trakcie gry solo');
+
+  // Telefon
+  const c = await open('Telefon', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+  await c.waitForTimeout(1200);
+  await shot(c, '12-telefon-menu');
+  await c.getByRole('button', { name: /solo/ }).tap();
+  await c.getByRole('button', { name: 'Łatwy' }).tap();
+  await status(c, 'playing');
+  await c.waitForTimeout(600);
+  await shot(c, '13-telefon-gra');
+  await c.setViewportSize({ width: 390, height: 844 });
+  await c.waitForTimeout(300);
+  await shot(c, '14-telefon-pion');
+  log('telefon');
+
+  assert.deepEqual(errors, []);
+  console.log(`\nWszystko działa. Zrzuty: ${out}`);
+} catch (e) {
+  console.error('\nBŁĄD', e, errors);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  await server.close();
+}
