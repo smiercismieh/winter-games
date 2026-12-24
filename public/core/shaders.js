@@ -164,7 +164,7 @@ vec3 day(vec2 w) {
   float cover = smoothstep(0.5, 0.7, f) * smoothstep(0.0, 0.16, h);
   vec3 cloud = mix(vec3(0.56, 0.66, 0.86), vec3(1.12, 1.05, 0.97), lit);
   c = mix(c, cloud, cover * 0.94);
-  return c + disc(w, vec3(2.0, 1.85, 1.45), vec3(1.0, 0.72, 0.36)) * (1.0 - cover * 0.35);
+  return c + disc(w, vec3(2.0, 1.85, 1.45), vec3(0.72, 0.52, 0.24)) * (1.0 - cover * 0.35);
 }
 
 vec3 backdrop(vec2 w) { return sky == 1 ? dusk(w) : sky == 2 ? polar(w) : day(w); }

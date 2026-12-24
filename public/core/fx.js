@@ -1,4 +1,7 @@
 /** Cząsteczki i drobne pomoce do rysowania, wspólne dla wszystkich gier. */
+const puffs = {};
+
+/** shape: 'dot' (kropka), 'paper' (wirujący papierek) albo 'puff' (miękki obłok). */
 export class Particles {
   constructor(max = 400) {
     this.max = max;
@@ -46,7 +49,12 @@ export class Particles {
       const t = p.age / p.life;
       ctx.globalAlpha = Math.min(1, (1 - t) * 2);
       ctx.fillStyle = p.color;
-      if (p.shape === 'paper') {
+      if (p.shape === 'puff') {
+        // Obłok: rośnie i rozpływa się
+        const r = p.size * (0.7 + 2.1 * Math.sqrt(t));
+        ctx.globalAlpha = 0.6 * (1 - t) ** 1.4;
+        ctx.drawImage(puffs[p.color] ??= glowSprite(p.color, 64), p.x - r, p.y - r, r * 2, r * 2);
+      } else if (p.shape === 'paper') {
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.r);
