@@ -79,15 +79,26 @@ export class Input {
     };
     for (const [cls, names] of [['touch-pad', spec.pad ?? []], ['touch-actions', spec.buttons ?? []]]) {
       const group = document.createElement('div');
-      group.className = cls;
+      const round = ['left', 'right', 'up', 'down'].every((n) => names.includes(n)); // cztery strony: okrągły pad
+      group.className = round ? `${cls} round` : cls;
       for (const name of names) {
         const key = document.createElement('div');
         key.className = 'touch-key';
         key.dataset.bit = BTN[name];
+        key.dataset.dir = name;
         key.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${shape[name]}"/></svg>`;
         group.append(key);
       }
       const at = (e) => {
+        if (round) {
+          // Osiem kierunków z kąta kciuka względem środka, w samym środku nic
+          const r = group.getBoundingClientRect();
+          const x = e.clientX - r.left - r.width / 2;
+          const y = e.clientY - r.top - r.height / 2;
+          const d = Math.hypot(x, y);
+          if (d < 14) return 0;
+          return (x / d > 0.42 ? BTN.right : x / d < -0.42 ? BTN.left : 0) | (y / d > 0.42 ? BTN.down : y / d < -0.42 ? BTN.up : 0);
+        }
         let best = 0;
         let dist = Infinity;
         for (const el of group.children) {

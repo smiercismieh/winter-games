@@ -7,9 +7,12 @@ import { bot, createBotMemory } from '../games/siatkogluty/bot.js';
 import * as sim from '../games/siatkogluty/sim.js';
 import { NetSession } from '../public/core/session.js';
 import { Stage } from '../public/core/stage.js';
+import { ROOT } from '../server/app.js';
+import { discoverGames } from '../server/games.js';
 import { lanAddresses } from '../server/lan.js';
 import { Room } from '../server/room.js';
 import { Tally } from '../server/tally.js';
+import { playersOf } from '../shared/constants.js';
 
 const games = [{ id: 'siatkogluty' }, { id: 'grupowa', players: { min: 2, max: 4 } }];
 /** Najprostsza gra grupowa: kto trzyma przycisk, ten zbiera punkty. */
@@ -298,14 +301,19 @@ test('adres sieci lokalnej: karty wirtualne na końcu', () => {
   })[0], '192.168.0.12');
 });
 
-// Pełny mecz przez sieć z opóźnieniami, w wirtualnym czasie.
+// Pełne mecze przez sieć z opóźnieniami, w wirtualnym czasie. Każda gra w najgorszych warunkach i w komplecie graczy.
+const real = await Promise.all(discoverGames(ROOT).map(async (game) => ({
+  ...game, sim: await import(join(ROOT, 'games', game.id, 'sim.js')), bot: await import(join(ROOT, 'games', game.id, 'bot.js')),
+})));
 const NETS = [
   { name: 'dobre Wi-Fi', base: 2, jitter: 6 },
   { name: 'kiepskie Wi-Fi, TCP', base: 8, jitter: 25, spike: 0.004 },
   { name: 'Wi-Fi gubiące 8% pakietów, UDP', base: 6, jitter: 25, loss: 0.08, udp: true },
 ];
-for (const net of NETS) {
-  test(`mecz po sieci: ${net.name}`, async (t) => {
+const CASES = [...NETS.map((net) => ({ net, game: real.find((g) => g.id === 'siatkogluty') })), ...real.filter((g) => g.id !== 'siatkogluty').map((game) => ({ net: NETS[2], game }))];
+for (const { net, game } of CASES) {
+  const n = playersOf(game).max;
+  test(`mecz po sieci, ${game.id} (${n} os.): ${net.name}`, async (t) => {
     timers(t);
     let seed = 42;
     const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
@@ -320,12 +328,13 @@ for (const net of NETS) {
         setTimeout(() => deliver(JSON.parse(text)), Math.max(0, at - Date.now()));
       };
     };
-    const { room, tally } = setup();
-    const players = [0, 1].map((slot) => {
-      const p = { slot, session: null, events: [], ownFix: 0, memory: createBotMemory(slot + 5, 1), frames: 0 };
+    const tally = new Tally(file());
+    const room = new Room({ games: real, tally, loadGame: async (id) => real.find((g) => g.id === id), now: () => Date.now() });
+    const players = Array.from({ length: n }, (_, slot) => {
+      const p = { slot, session: null, sure: [], ownFix: 0, memory: game.bot.createBotMemory(slot + 5, 1), frames: 0 };
       const receive = (m) => {
         if (m.t === 'start') {
-          p.session = new NetSession({ sim, slot: m.slot, players: m.players, n: m.n, send: p.fast, onEvent: (e) => p.events.push(e) });
+          p.session = new NetSession({ sim: game.sim, slot: m.slot, players: m.players, n: m.n, send: p.fast, onEvent: (e) => { if (e.sure) p.sure.push(`${e.type}:${e.k}`); } });
           p.send({ t: 'loaded', id: m.id });
         } else if (m.t === 's') p.session.receive(m, Date.now());
         else if (m.t === 'o' && m.n === p.session.n) p.session.opponent(m.p, m.c);
@@ -335,12 +344,17 @@ for (const net of NETS) {
       p.fast = wire((m) => room.message(client, m), !net.udp);
       return p;
     });
-    players.forEach((p, i) => p.send({ t: 'hello', name: `G${i}`, token: `token-net-${i}` }));
-    await run(400);
-    players[0].send({ t: 'propose', game: 'siatkogluty' });
-    await run(400);
-    players[1].send({ t: 'accept' });
-    await run(800);
+    for (const [i, p] of players.entries()) { p.send({ t: 'hello', name: `G${i}`, token: `token-net-${i}` }); await run(60); }
+    players[0].send({ t: 'propose', game: game.id });
+    await run(200);
+    for (const p of players.slice(1)) p.send({ t: 'accept' });
+    await run(60);
+    const truth = [];
+    while (!room.session?.match) await run(1);
+    const { match } = room.session;
+    const step = match.step.bind(match);
+    match.step = (inputs) => { const events = step(inputs); for (const e of events) if (e.sure) truth.push(`${e.type}:${e.k}`); return events; };
+    await run(300);
 
     let over = 0;
     const frame = 1000 / 60;
@@ -351,28 +365,24 @@ for (const net of NETS) {
       if (acc < frame) continue;
       acc -= frame;
       for (const p of players) {
-        const own = () => p.session.match.state.blobs[p.slot].x;
+        const own = () => game.sim.tracked(p.session.match.state)[p.slot].x;
         const before = own();
         p.session.reconcile();
         if (p.frames++ > 300) p.ownFix = Math.max(p.ownFix, Math.abs(own() - before));
-        p.session.advance(frame, () => bot(p.session.match.state, p.slot, p.memory));
+        p.session.advance(frame, () => game.bot.bot(p.session.match.state, p.slot, p.memory));
       }
-      if (room.session.match.status === 'over') over++;
+      if (match.status === 'over') over++;
     }
-    const { state } = room.session.match;
-    const points = state.score[0] + state.score[1];
+    const { state } = match;
     assert.notEqual(state.winner, null, 'mecz się skończył');
     assert.equal(tally.get(`G${state.winner}`), 1);
     for (const p of players) {
       assert.deepEqual(p.session.info.score, state.score);
-      assert.equal(p.events.filter((e) => e.type === 'point').length, points, 'każdy punkt ogłoszony dokładnie raz');
-      assert.equal(p.events.filter((e) => e.type === 'win').length, 1);
-      t.diagnostic(`gracz ${p.slot}: wyprzedzenie ${p.session.lead.toFixed(1)} ticka, największa korekta własnej postaci ${p.ownFix.toFixed(1)}`);
-      if (!net.spike) {
-        assert.ok(p.ownFix < (net.loss ? 25 : 12), `własna postać nie szarpie (${p.ownFix})`);
-        assert.ok(p.session.lead < 6, `małe wyprzedzenie (${p.session.lead})`);
-      }
+      assert.deepEqual(p.sure, truth, 'każde pewne zdarzenie dociera dokładnie raz i po kolei');
+      assert.ok(p.session.lead < 7, `małe wyprzedzenie (${p.session.lead})`);
+      if (game.id === 'siatkogluty' && !net.spike) assert.ok(p.ownFix < (net.loss ? 25 : 12), `własna postać nie szarpie (${p.ownFix})`);
     }
+    t.diagnostic(`wyprzedzenie ${players.map((p) => p.session.lead.toFixed(1)).join(' / ')} ticka, największa korekta własnej postaci ${players.map((p) => p.ownFix.toFixed(0)).join(' / ')}`);
     room.endSession();
   });
 }

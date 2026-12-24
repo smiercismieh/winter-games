@@ -295,7 +295,7 @@ function renderHub() {
   if (near.length && !app.lobby.match) {
     buttons.push(button(near.length === 1 ? `Zagraj z: ${near[0].name}` : 'Zagraj razem', () => {
       audio.ui();
-      if (isParty(g)) { app.ask = 'net'; render(); } else conn.send({ t: 'propose', game: g.id });
+      if (near.length + 1 < playersOf(g).max) { app.ask = 'net'; render(); } else conn.send({ t: 'propose', game: g.id }); // komplet ludzi: boty zbędne
     }, true));
   }
   buttons.push(button('Zagraj solo', () => { audio.ui(); app.ask = 'solo'; render(); }, !buttons.length));

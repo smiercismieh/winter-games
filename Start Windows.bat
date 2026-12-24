@@ -10,6 +10,8 @@ if errorlevel 1 (
 )
 if not exist node_modules\ws goto install
 if not exist node_modules\qrcode-generator goto install
+rem Szybki kanal do gry po Wi-Fi. Bez niego gra tez dziala.
+if not exist node_modules\node-datachannel call npm install --omit=dev
 goto run
 :install
 call npm install --omit=dev

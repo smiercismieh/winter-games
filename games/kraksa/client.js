@@ -123,11 +123,6 @@ export function createView({ audio, calm }) {
         say(names[e.k] ? `Runda dla: ${names[e.k]}` : 'Koniec rundy', SHADE[e.k]);
         [523, 659, 784].forEach((f, i) => audio.bell(f, i * 0.1, 0.13));
         break;
-      case 'draw':
-        say('Wszyscy w wodzie!', '#1b2a4a');
-        audio.bell(392, 0, 0.12);
-        audio.bell(370, 0.16, 0.12);
-        break;
       case 'win':
         birds[e.k].joy = 60;
         [523, 659, 784, 1046, 1318].forEach((f, i) => audio.bell(f, 0.3 + i * 0.12, 0.15, 1));

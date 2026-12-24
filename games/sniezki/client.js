@@ -541,11 +541,11 @@ function paintKid(g, i, { low, swing, air, charge, arm, hat, blink, joy, sad, pa
 
   // Przednia ręka: zamach, rzut albo lepienie
   let hand = [24, -42];
-  if (low > 0.5) hand = [26 - pack * 6, -28];
+  if (low > 0.5) hand = [25 - pack * 6, -44];
   else if (charge > 0) hand = [-24 - charge * 10, -86 - charge * 8];
   else if (arm > 0) hand = [38, -84 + (1 - arm) * 36];
   else if (joy) hand = [30, -92];
-  limb(12, -60, hand[0], hand[1], true);
+  limb(charge > 0 ? -7 : 12, -61, hand[0], hand[1], true);
   if (charge > 0 && ball) { g.save(); g.translate(hand[0] - 4, hand[1] - 10); paintBall(g, big ? 19 : 12); g.restore(); }
   else if (low > 0.5 && pack) { g.save(); g.translate(hand[0] + 8, hand[1] + 6); paintBall(g, 10); g.restore(); }
   g.restore();

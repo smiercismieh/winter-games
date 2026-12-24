@@ -2,7 +2,7 @@
   "name": "winter-games",
   "version": "1.0.0",
   "private": true,
-  "description": "Świąteczne minigierki przeglądarkowe dla dwóch osób po sieci lokalnej",
+  "description": "Świąteczne minigry przeglądarkowe dla 2-4 osób po sieci lokalnej",
   "type": "module",
   "engines": {
     "node": ">=20"

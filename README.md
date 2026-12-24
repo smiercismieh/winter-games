@@ -1,6 +1,6 @@
 # GORLICJADA
 
-Świąteczne minigry dla dwóch osób. Jeden komputer uruchamia grę, druga osoba wchodzi przez przeglądarkę w tej samej sieci Wi-Fi.
+Świąteczne minigry dla dwóch osób, a niektóre nawet dla czterech. Jeden komputer uruchamia grę, pozostali wchodzą przez przeglądarkę w tej samej sieci Wi-Fi.
 
 ## Uruchomienie
 
@@ -10,24 +10,29 @@ Potrzebny jest [Node.js](https://nodejs.org) w wersji 20 lub nowszej, i to tylko
 - **Windows:** kliknij dwukrotnie `Start Windows.bat`
 - **Terminal:** `npm install`, a potem `npm start`
 
-Pierwsze uruchomienie pobiera dwa małe pakiety, więc wymaga internetu. Później wystarczy sama sieć lokalna.
+Pierwsze uruchomienie pobiera kilka małych pakietów, więc wymaga internetu. Później wystarczy sama sieć lokalna.
 
-Gra otworzy się w przeglądarce. Druga osoba wpisuje adres widoczny w menu (np. `http://192.168.0.12:2412`) albo skanuje kod QR telefonem.
+Gra otworzy się w przeglądarce. Kolejne osoby wpisują adres widoczny w menu (np. `http://192.168.0.12:2412`) albo skanują kod QR telefonem.
 
 ## Gry
 
-| Gra | O co chodzi |
-| --- | --- |
-| **Siatkogluty** | Siatkówka dla dwóch glutów. Trzy odbicia, gra do 11 z przewagą dwóch. |
+| Gra | Osoby | O co chodzi |
+| --- | --- | --- |
+| **Siatkogluty** | 2 | Siatkówka dla dwóch glutów. Trzy odbicia, gra do 11 z przewagą dwóch. |
+| **Bombki** | 2-4 | Pierniki podkładają bombki, rozbijają prezenty i zbierają ulepszenia. Ostatni na planszy wygrywa rundę, trzy rundy dają mecz. |
+| **Kraksa** | 2-4 | Pingwiny spychają się z kry, która pęka i maleje. Zjedzona ryba dodaje wagi. |
+| **Śnieżna bitwa** | 2 | Lepienie śnieżek za murkiem i rzuty po łuku. Mikołaj zrzuca z sań prezenty i bryły śniegu. Gra do 12 trafień. |
 
-W każdą można grać we dwoje po sieci, solo z botem albo na jednej klawiaturze.
+W każdą można grać po sieci, solo z botami (łatwe, średnie, trudne) albo we dwoje na jednej klawiaturze. W grach dla 2-4 osób wolne miejsca mogą zająć boty, a gdy ktoś wyjdzie w trakcie, bot gra za niego.
 
 ## Sterowanie
 
 | | Własny komputer | Wspólna klawiatura: lewy | Wspólna klawiatura: prawy |
 | --- | --- | --- | --- |
-| Ruch | strzałki lub A / D | A / D | ← / → |
-| Skok | ↑, W lub spacja | W lub spacja | ↑ lub Enter |
+| Ruch | strzałki lub W A S D | W A S D | strzałki |
+| Główna akcja | spacja lub Enter | spacja | Enter |
+
+Główna akcja to bombka w Bombkach, a w Kraksie i Śnieżnej bitwie przytrzymanie ładuje ślizg albo rzut. W Śnieżnej bitwie strzałka w górę to skok, a w dół kucanie i lepienie. W Siatkoglutach skacze zarówno strzałka w górę, jak i główna akcja.
 
 W menu: strzałki i Enter. `Esc` lub `P` to pauza, `M` dźwięk, `F` pełny ekran, `I` opóźnienie i płynność.
 
@@ -40,7 +45,7 @@ Na iPhonie pasek adresu znika po dodaniu gry do ekranu początkowego: w Safari *
 ## Gdy coś nie działa
 
 - **Druga osoba nie może wejść:** oba urządzenia muszą być w tej samej sieci (nie w sieci dla gości). Gdy zapora systemowa zapyta o Node.js, pozwól na połączenia; w Windows zaznacz sieci prywatne.
-- **Gra się opóźnia:** wciśnij `I` albo pauzę i sprawdź liczby. Duże opóźnienie to Wi-Fi: podejdźcie bliżej routera, wybierzcie sieć 5 GHz, a komputer z grą podłączcie kablem. Mało kl./s to telefon: wyłącz tryb niskiego zużycia energii.
+- **Gra się opóźnia:** wciśnij `I` albo pauzę i sprawdź liczby. Na początku powinno być `UDP`; jeśli jest `TCP`, szybki kanał blokuje zapora i na słabym Wi-Fi gra będzie się zacinać. Duże opóźnienie to Wi-Fi: podejdźcie bliżej routera, wybierzcie sieć 5 GHz, a komputer z grą podłączcie kablem. Mało kl./s to telefon: wyłącz tryb niskiego zużycia energii.
 - **Adres się zmienił:** aktualny jest zawsze w menu gry i w oknie terminala.
 - **Wyzerowanie wygranych:** zatrzymaj grę i usuń plik `data/tally.json`.
 

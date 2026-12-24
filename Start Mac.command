@@ -9,5 +9,8 @@ if ! command -v node >/dev/null; then
 fi
 if [ ! -d node_modules/ws ] || [ ! -d node_modules/qrcode-generator ]; then
   npm install --omit=dev || { read -r -p "Nie udało się pobrać pakietów. Sprawdź internet. Enter zamyka okno."; exit 1; }
+elif [ ! -d node_modules/node-datachannel ]; then
+  # Szybki kanał do gry po Wi-Fi. Bez niego gra też działa.
+  npm install --omit=dev || echo "Nie udało się pobrać szybkiego kanału, gra ruszy bez niego."
 fi
 npm start

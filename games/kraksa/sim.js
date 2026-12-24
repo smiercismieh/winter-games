@@ -93,6 +93,7 @@ export function step(s, inputs) {
     }
   }
 
+  const fell = [];
   s.players.forEach((p, i) => {
     if (!p.a) return;
     const f = s.fish.findIndex((x) => Math.hypot(x.x - p.x, x.y - p.y) < sizeOf(p) + 16);
@@ -104,6 +105,7 @@ export function step(s, inputs) {
     if (!onFloe(s.floe, p, 4)) {
       p.a = 0;
       p.z = 0;
+      fell.push(i);
       out.push({ type: 'fall', k: i, x: p.x, y: p.y, sure: true });
     }
   });
@@ -112,15 +114,16 @@ export function step(s, inputs) {
   if (s.phase === 'play' && alive.length <= 1 && s.winner === null) {
     s.phase = 'end';
     s.t = 0;
-    if (alive.length) {
-      const [best] = alive;
-      s.score[best]++;
-      out.push({ type: 'point', k: best, sure: true });
-      if (s.score[best] >= target(s.players.length)) {
-        s.winner = best;
-        out.push({ type: 'win', k: best, sure: true });
-      }
-    } else out.push({ type: 'draw', k: s.round, sure: true });
+    // Ostatni wpadli razem: rundę bierze ten, kto był bliżej kry, a przy równej odległości los
+    const luck = random(s) < 0.5 ? 1 : -1;
+    const far = (i) => Math.round(Math.hypot(s.players[i].x - s.floe.x, s.players[i].y - s.floe.y));
+    const best = alive[0] ?? fell.sort((a, b) => far(a) - far(b) || (a - b) * luck)[0];
+    s.score[best]++;
+    out.push({ type: 'point', k: best, sure: true });
+    if (s.score[best] >= target(s.players.length)) {
+      s.winner = best;
+      out.push({ type: 'win', k: best, sure: true });
+    }
   } else if (s.phase === 'end' && s.t >= END && s.winner === null) newRound(s);
   return out;
 }

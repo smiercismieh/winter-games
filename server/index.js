@@ -9,7 +9,7 @@ console.log(`
   GORLICJADA działa.
 
   Ten komputer:   ${local}
-  Drugi gracz:    ${first ?? 'brak sieci lokalnej, włącz Wi-Fi i uruchom ponownie'}
+  Inni gracze:    ${first ?? 'brak sieci lokalnej, włącz Wi-Fi i uruchom ponownie'}
 ${rest.map((u) => `  (albo:          ${u})\n`).join('')}
   Gry: ${app.games.map((g) => g.title).join(', ')}
   Zatrzymanie: Ctrl+C

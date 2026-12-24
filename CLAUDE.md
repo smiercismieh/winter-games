@@ -1,6 +1,6 @@
 # GORLICJADA: zasady projektu
 
-Zestaw przeglądarkowych minigier do grania w jednej sieci lokalnej, przede wszystkim we dwoje z bratem, a gdy tytuł na to pozwala, także w więcej osób. Jedna sesja = jedna nowa, kompletna gra. Teksty w grach i dokumentach po polsku.
+Zestaw przeglądarkowych minigier do grania w jednej sieci lokalnej, przede wszystkim we dwoje z bratem, a gdy tytuł na to pozwala, w 3-4 osoby. Jedna sesja = jedna nowa, kompletna gra. Teksty w grach i dokumentach po polsku.
 
 ## Jak pracujemy
 
@@ -21,24 +21,22 @@ Zestaw przeglądarkowych minigier do grania w jednej sieci lokalnej, przede wszy
 
 ## Ile osób
 
-Przy każdej nowej grze rozważ, czy tytuł zyska na więcej niż dwóch graczach, i napisz użytkownikowi w jednym zdaniu, co wybrałeś i dlaczego. Siatkogluty zostają na dwie osoby. Gra dla większej grupy musi nadal być dobra we dwoje, a wolne miejsca mogą zająć boty.
+Przy każdej nowej grze rozważ, czy tytuł zyska na więcej niż dwóch graczach, i napisz użytkownikowi w jednym zdaniu, co wybrałeś i dlaczego. Siatkogluty i Śnieżna bitwa są na dwie osoby, Bombki i Kraksa na 2-4. Gra dla większej grupy musi nadal być dobra we dwoje.
 
-**Silnik obsługuje dziś dokładnie dwa miejsca.** Pierwsza gra dla 3-4 osób najpierw go rozszerza, tak żeby gry dwuosobowe działały bez zmian:
-
-- `game.json`: pole `players: { "min": 2, "max": 4 }`, domyślnie dwie osoby
-- `server/room.js`: tablica miejsc zamiast pary (`1 - seat`), zaproszenie do wszystkich, start po zgodzie zaproszonych, rozłączenie jednej osoby
-- `public/core/session.js`: ruchy każdego z pozostałych graczy osobno, nie jednego `opponent`
-- `public/app.js` i `app.css`: lista graczy w menu, wynik dla 3-4 osób, kolory `--p3` i `--p4`
-- `sim.js`: `create(seed, liczbaGraczy)`, `score` i wejścia tej samej długości co liczba graczy
-- `tests/`: kontrakt i symulacja sieci dla każdej dozwolonej liczby osób
-- Jedna klawiatura zostaje na dwie osoby
+- Liczbę osób ustawia pole `players: { "min": 2, "max": 4 }` w `game.json` (domyślnie dwie, najwyżej cztery). HUB, zaproszenia, wynik i boty na wolnych miejscach działają wtedy same.
+- `create(seed, liczbaGraczy)` musi działać dla każdej dozwolonej liczby. `score`, wejścia i początek `tracked` mają długość równą liczbie graczy.
+- **Miejsce (seat)** ma osoba w pokoju, **pozycję (slot)** gracz w meczu: człowiek albo bot. Gra widzi tylko pozycje.
+- Gdy ktoś wyjdzie z gry dla większej grupy, jego pozycję przejmuje bot. Bot musi więc umieć zacząć w dowolnym momencie meczu.
+- Pozycje startowe zmieniaj co rundę, jeśli nie są w pełni równe.
+- W grach dla dwóch osób wynik jest duży, po bokach. W grach dla 2-4 osób to rząd plakietek u góry, więc zostaw na nie ok. 70 jednostek świata.
+- Jedna klawiatura zostaje na dwie osoby.
 
 ## Stack
 
-Node 20+, `ws`, czysty JavaScript (moduły ES), Canvas 2D, WebAudio. Bez frameworka i bez kroku budowania. Nowa zależność tylko wtedy, gdy naprawdę oszczędza dużo pracy.
+Node 20+, `ws`, opcjonalnie `node-datachannel` (kanał UDP), czysty JavaScript (moduły ES), Canvas 2D, WebAudio. Bez frameworka i bez kroku budowania. Nowa zależność tylko wtedy, gdy naprawdę oszczędza dużo pracy.
 
 ```
-server/   HTTP, WebSocket, pokój na dwie osoby, wygrane (data/tally.json)
+server/   HTTP, WebSocket, szybki kanał UDP, pokój do czterech osób, boty, wygrane (data/tally.json)
 shared/   stałe i Match: wspólne dla serwera i przeglądarki
 public/   HUB (app.js, app.css) i silnik (core/)
 games/    po jednym katalogu na grę, wykrywane automatycznie
@@ -50,38 +48,42 @@ tools/    test w dwóch prawdziwych przeglądarkach
 
 Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejestrować.
 
-**`game.json`**: `title`, `description` (zasady w 1-2 zdaniach), `order`, `accent` (kontrast z bielą min. 4,5:1), `keys` (podpowiedzi), `touch` (`pad`, `buttons`).
+**`game.json`**: `title`, `description` (zasady w 1-3 krótkich zdaniach), `order`, `players` (jeśli więcej niż dwie osoby), `accent` (kontrast z bielą min. 4,5:1), `keys` (podpowiedzi), `touch` (`pad`, `buttons`).
 
 **`sim.js`**: czysta symulacja, 60 kroków na sekundę. Importuje tylko z `shared/`, zawsze ścieżką względną.
 - `WORLD = { w, h, margin }`: stały rozmiar świata, z marginesami w proporcji ok. 16:9 (Siatkogluty: 1360×800, margines 46). `margin` to miejsce po bokach, które zawsze ma być w kadrze, np. na słupy. Wszystkie pozycje licz od `WORLD`, nie wpisuj liczb na sztywno
-- `create(seed)`: stan początkowy z polami `score: [0, 0]` i `winner: null`
-- `step(state, [bity0, bity1])`: zmienia stan w miejscu, zwraca listę zdarzeń
-- `tracked(state)`: tablica obiektów `{x, y}` do wygładzania, zawsze w tej samej kolejności
+- `create(seed, liczbaGraczy)`: stan początkowy z polami `score: [0, 0, …]` i `winner: null`
+- `step(state, [bity0, bity1, …])`: zmienia stan w miejscu, zwraca listę zdarzeń
+- `tracked(state)`: tablica obiektów `{x, y}` do wygładzania, najpierw gracze, zawsze ta sama długość i kolejność. Rzeczy, które się pojawiają i znikają, trzymaj w stałych przegródkach (wzór: `games/sniezki/sim.js`)
 
 **`bot.js`**: `createBotMemory(seed, level)` i `bot(state, miejsce, pamięć)` zwracające bity przycisków. Bot gra jak człowiek, bez oszukiwania.
 
-**`client.js`**: `createView({ audio, calm })` zwracające `{ resize(cam), event(e), draw(ctx, state, frame) }`. Rysuje w jednostkach świata. Tło ma wypełniać całe `cam.left…right` i `cam.top…bottom`, bo okno bywa szersze niż świat. `frame.hub` oznacza pokaz w menu, `calm` ograniczenie ruchu.
+**`client.js`**: `createView({ audio, calm })` zwracające `{ resize(cam), event(e), draw(ctx, state, frame) }`. Rysuje w jednostkach świata. Tło ma wypełniać całe `cam.left…right` i `cam.top…bottom`, bo okno bywa szersze niż świat. `frame.hub` oznacza pokaz w menu, `calm` ograniczenie ruchu, `frame.slot` własną pozycję (`null` przy wspólnej klawiaturze), `frame.names` imiona. Na początku pokaż każdemu, kim jest.
 
 ### Zasady, od których zależy gra po sieci
 
+- Stan jest mały: do 4000 znaków JSON (pilnuje test), najlepiej poniżej 1200, żeby zmieścił się w jednym pakiecie. Planszę trzymaj jako napis (wzór: `games/bombki/sim.js`).
 - Stan to zwykły JSON: bez klas, `Map`, `undefined`, `NaN`.
 - W `sim.js` nie ma `Math.random`, `Date` ani zmiennych modułu. Losowość tylko z ziarna trzymanego w stanie.
 - Serwer liczy prawdę. Przeglądarka przewiduje i po każdej migawce odtwarza ostatnie ticki, więc `step` musi być tani (poniżej 0,1 ms).
 - Zdarzenie to `{ type, k, … }`, gdzie `k` to zwykle numer gracza. Powtórka tego samego `type` i `k` w ciągu 12 ticków jest pomijana, więc różne rzeczy muszą mieć różne `k`.
 - Punkty i wygrana dostają `sure: true`: pokażą się dopiero po potwierdzeniu przez serwer.
 - Po `winner !== null` symulacja dalej liczy kroki, ale wynik się nie zmienia.
-- Gracz 0 ma kolor `--p1`, gracz 1 `--p2`. W grze z podziałem na strony gracz 0 jest po lewej.
+- Kolory graczy to `PLAYER_COLORS` z `shared/constants.js`, te same co `--p1`…`--p4` w CSS. W grze z podziałem na strony gracz 0 jest po lewej.
 - Przeciwnik na ekranie jest przewidywany, więc jego nagłe zwroty widać z opóźnieniem 1-3 ticków. Unikaj mechanik, w których decyduje ułamek sekundy między dwiema osobami.
 - Przyciski: `left right up down a b`. Klawisze przypisuje `public/core/input.js`; jeśli gra nie używa `a`, niech znaczy to samo co główna akcja.
-- Nie może istnieć pozycja, z której mecz nigdy się nie skończy (zaklinowana piłka, wieczna obrona). Sprawdź to botami i losowym wciskaniem klawiszy.
+- Nie może istnieć pozycja, z której mecz nigdy się nie skończy (zaklinowana piłka, wieczna obrona za osłoną, rundy bez rozstrzygnięcia). Dodaj coś, co kończy przestój: zamieć w Bombkach, pękająca kra, sanie nad Śnieżną bitwą. Sprawdź to botami i losowym wciskaniem klawiszy.
+- Boty na serwerze liczą się co tick, więc szukanie drogi rób co kilka ticków, a nie w każdym.
 
 ### Styl
 
-Font Grandstander, zmienne kolorów w `public/app.css`. HUB to zmierzch w Beskidzie Niskim i menu na śnieżnej zaspie. Nowa gra ma własną scenę, ale tę samą kreskę: miękkie gradienty, ciemny kontur postaci, ciepłe światła, śnieg. Pomocnicze: `core/fx.js` (cząsteczki, sprężyny, poświaty), `core/audio.js` (ton, szum, dzwonek).
+Font Grandstander, zmienne kolorów w `public/app.css`. HUB to zmierzch w Beskidzie Niskim i menu na śnieżnej zaspie. Nowa gra ma własną scenę, ale tę samą kreskę: miękkie gradienty, ciemny kontur postaci, ciepłe światła, śnieg. Pomocnicze: `core/fx.js` (cząsteczki, sprężyny, poświaty, `Sprites` na obrazki rysowane raz, `Snowfall`), `core/audio.js` (ton, szum, dzwonek).
+
+Każda gra ma inną porę i miejsce: Siatkogluty to zmierzch na wsi, Bombki podwórko z góry, Kraksa noc polarna, Śnieżna bitwa słoneczny dzień.
 
 ## Gotowe znaczy
 
-1. `npm test` przechodzi. Kontrakt sam obejmuje nową grę: koniec każdego meczu, równe strony, poziomy bota.
+1. `npm test` przechodzi. Kontrakt sam obejmuje nową grę: koniec każdego meczu, równe miejsca, poziomy bota, rozmiar stanu i pełny mecz przez Wi-Fi gubiące pakiety. Test wypisuje też, ile trwa mecz.
 2. `npm run e2e -- <id>` przechodzi (wymaga zainstalowanego Chrome).
 3. Zrzuty z `.e2e/` są **obejrzane**, nie tylko wygenerowane: menu, mecz, pauza, wynik, telefon. Sprawdź oba okna meczu: 16:10 i MacBook z paskiem przeglądarki (1512×830).
 4. README ma nową grę na liście.
@@ -91,15 +93,18 @@ Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie o
 ## Opóźnienia i telefon
 
 - Klawisz `I` pokazuje opóźnienie i płynność na żywo, to samo jest w oknie pauzy. Po meczu serwer wypisuje podsumowanie w terminalu. Od tego zaczynaj, gdy ktoś zgłasza lagi.
+- **Dwa kanały.** WebSocket niesie wszystko, co musi dojść (zaproszenia, pauza, start). Dane z meczu idą kanałem WebRTC bez kolejności i powtórek, czyli jak UDP (`server/udp.js`, `core/link.js`), bo w TCP jeden zgubiony pakiet na Wi-Fi zatrzymywał grę na 300 ms i więcej. Gdy kanał nie działa, te same wiadomości idą przez WebSocket.
+- Pakiety z meczu mogą ginąć i przychodzić w złej kolejności, więc każdy jest samowystarczalny: wejście niesie 12 ostatnich ticków, a migawka wszystkie zdarzenia, których gracz jeszcze nie potwierdził.
+- Raport pokazuje, którym kanałem szła gra: `[UDP]` albo `[TCP]`. Na tym samym komputerze zawsze jest TCP, bo tam nic nie ginie.
 - Serwer przekazuje zmiany przycisków od razu (`o`), a przy zatorze zmniejsza liczbę migawek. Przeglądarka dobiera zapas do łącza (`NetSession.need`), a rozdzielczość płótna do sprzętu (`Stage.measure`).
+- Gra z ruchem w cztery strony (`pad` ze wszystkimi kierunkami) dostaje na telefonie okrągły pad z ośmioma kierunkami.
 - iPhone nie daje stronom pełnego ekranu. Zostaje ikona na ekranie początkowym albo zwinięcie paska przesunięciem palca (`core/fullscreen.js`). Android i iPad wchodzą w pełny ekran po dotknięciu startu.
 
 ## Pomysły na kolejne gry
 
 Luźne propozycje, użytkownik może wybrać cokolwiek innego:
 
-- **Bitwa na śnieżki**: dwa forty, lepienie i rzucanie po łuku, mur topnieje od trafień
 - **Karp w wannie**: dwie osoby łapią śliskiego karpia przed Wigilią
-- **Kulig**: wyścig sań z przeszkodami i spychaniem
+- **Kulig**: wyścig sań z przeszkodami i spychaniem (2-4 osoby)
 - **Prezenty z komina**: łapanie spadających paczek i podkładanie rózg przeciwnikowi
 - **Lodowe bandy**: hokej jeden na jednego z odbiciami od band
