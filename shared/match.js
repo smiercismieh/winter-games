@@ -7,12 +7,12 @@ import { COUNTDOWN_TICKS } from './constants.js';
  * `tick` rośnie zawsze, także w pauzie, bo służy klientom do synchronizacji zegara.
  */
 export class Match {
-  constructor(sim, seed = 1) {
+  constructor(sim, seed = 1, players = 2) {
     this.sim = sim;
     this.tick = 0;
     this.status = 'countdown'; // countdown | playing | paused | over
     this.count = COUNTDOWN_TICKS;
-    this.state = sim.create(seed);
+    this.state = sim.create(seed, players);
   }
 
   /** Jeden krok 1/60 s. Zwraca zdarzenia z symulacji. */

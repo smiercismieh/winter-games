@@ -8,6 +8,7 @@ import { discoverGames } from './games.js';
 import { lanAddresses } from './lan.js';
 import { Room } from './room.js';
 import { Tally } from './tally.js';
+import { UdpLink, udpAvailable } from './udp.js';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -44,14 +45,18 @@ function qrSvg(text) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><path d="${d}" fill="#1b2a4a"/></svg>`;
 }
 
-export async function createApp({ port = 2412, tallyFile = join(ROOT, 'data', 'tally.json'), tries = 10, log } = {}) {
+export async function createApp({ port = 2412, tallyFile = join(ROOT, 'data', 'tally.json'), tries = 10, log, udp = 'lan' } = {}) {
   const games = discoverGames(ROOT);
   const room = new Room({
     games,
     log,
     version: String(Date.now()), // po restarcie otwarte strony wczytają się od nowa
     tally: new Tally(tallyFile),
-    loadSim: (id) => import(pathToFileURL(join(ROOT, 'games', id, 'sim.js')).href),
+    loadGame: async (id) => {
+      const load = (file) => import(pathToFileURL(join(ROOT, 'games', id, file)).href);
+      const [sim, bot] = await Promise.all([load('sim.js'), load('bot.js')]);
+      return { sim, bot };
+    },
   });
 
   const urls = () => lanAddresses().map((a) => `http://${a}:${server.address().port}`);
@@ -79,7 +84,7 @@ export async function createApp({ port = 2412, tallyFile = join(ROOT, 'data', 't
   const wss = new WebSocketServer({
     server,
     path: '/ws',
-    maxPayload: 4096,
+    maxPayload: 16384,
     perMessageDeflate: false,
     // Obce strony otwarte w przeglądarce nie mogą sterować grą.
     verifyClient: ({ origin, req }) => {
@@ -88,19 +93,33 @@ export async function createApp({ port = 2412, tallyFile = join(ROOT, 'data', 't
     },
   });
 
-  wss.on('connection', (ws) => {
-    const client = room.connect(
-      (msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); },
-      () => ws.close(4000, 'replaced'),
-    );
+  // udp: 'lan' (domyślnie, bez kanału dla tego samego komputera), 'always' (testy) albo 'off'
+  const wantsUdp = (address) => udpAvailable && udp !== 'off' && (udp === 'always' || !/^(::1|127\.|::ffff:127\.)/.test(address ?? ''));
+
+  wss.on('connection', (ws, req) => {
+    let link = null;
+    const sendText = (text) => { if (ws.readyState === ws.OPEN) ws.send(text); };
+    const send = (msg) => sendText(JSON.stringify(msg));
+    // Dopóki kanał UDP się nie sprawdzi, te same dane idą też pewną drogą. Odbiorca pomija powtórki.
+    const fast = (msg) => {
+      const text = JSON.stringify(msg);
+      link?.send(text);
+      if (!link?.fresh) sendText(text);
+    };
+    const client = room.connect(send, () => ws.close(4000, 'replaced'), fast);
     ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
     ws.on('message', (data) => {
       let msg;
       try { msg = JSON.parse(data); } catch { return; }
+      if (msg?.t === 'rtc') {
+        if (msg.want && !link && wantsUdp(req.socket.remoteAddress)) link = new UdpLink({ signal: send, onMessage: (m) => room.message(client, m) });
+        else link?.signal(msg);
+        return;
+      }
       room.message(client, msg);
     });
-    ws.on('close', () => room.disconnect(client));
+    ws.on('close', () => { link?.close(); room.disconnect(client); });
     ws.on('error', () => ws.terminate());
   });
 
@@ -121,6 +140,7 @@ export async function createApp({ port = 2412, tallyFile = join(ROOT, 'data', 't
       clearTimeout(room.timer);
       room.session = null;
       for (const ws of wss.clients) ws.terminate();
+      if (udpAvailable) UdpLink.cleanup();
       wss.close();
       server.close(() => done());
       server.closeAllConnections?.();

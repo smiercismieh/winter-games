@@ -10,9 +10,10 @@ const out = join(ROOT, '.e2e');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
 
-const server = await createApp({ port: 0, tallyFile: join(out, 'tally.json') });
+const server = await createApp({ port: 0, tallyFile: join(out, 'tally.json'), udp: 'always' });
 const url = `http://localhost:${server.port}`;
 const gameId = process.argv[2] ?? server.games.at(-1).id;
+const many = (server.games.find((g) => g.id === gameId).players?.max ?? 2) > 2; // gra dla więcej niż dwóch osób
 const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
 const errors = [];
 const log = (msg) => console.log(`  ok  ${msg}`);
@@ -41,7 +42,7 @@ const autopilot = (page, level) => page.evaluate(async ({ id, level }) => {
   const { bot, createBotMemory } = await import(`/games/${id}/bot.js`);
   const app = window.__app;
   const memory = createBotMemory(Math.floor(Math.random() * 1e6), level);
-  app.input.read = () => (app.play ? bot(app.play.session.match.state, app.play.seat, memory) : 0);
+  app.input.read = () => (app.play ? bot(app.play.session.match.state, app.play.slot, memory) : 0);
 }, { id: gameId, level });
 
 try {
@@ -77,6 +78,7 @@ try {
   // Dwie osoby na jednej klawiaturze: każda steruje swoją postacią
   await a.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /klawiatura/.test(x.textContent)).focus());
   await a.keyboard.press('Enter');
+  if (many) await a.keyboard.press('Enter'); // bez botów
   await status(a, 'playing');
   await a.waitForTimeout(300);
   await shot(a, '04-jedna-klawiatura');
@@ -100,14 +102,15 @@ try {
 
   // Drugi gracz dołącza i gramy po sieci
   const b = await open('Brat', { viewport: { width: 1512, height: 830 } }); // MacBook z paskiem przeglądarki
-  await a.waitForFunction(() => window.__app.lobby.players.every((p) => p?.online));
+  await a.waitForFunction(() => window.__app.lobby.players.filter((p) => p?.online).length === 2);
   await a.waitForTimeout(600);
   await shot(a, '05-menu-we-dwoje');
   await a.evaluate(() => document.querySelector('#actions .btn').focus());
   await a.keyboard.press('Enter');
+  if (many) await a.keyboard.press('Enter'); // bez botów
   await b.waitForSelector('#overlay .btn');
   await b.waitForTimeout(300);
-  await shot(b, '06-zaproszenie');
+  await Promise.all([shot(a, '06-czekam'), shot(b, '06-zaproszenie')]);
   await b.keyboard.press('Enter');
   await Promise.all([status(a, 'playing'), status(b, 'playing')]);
   log('zaproszenie i start meczu');
@@ -120,6 +123,8 @@ try {
     await a.waitForTimeout(1300);
   }
   const [ia, ib] = [await info(a), await info(b)];
+  const channels = await Promise.all([a, b].map((p) => p.evaluate(() => window.__app.conn.fastLink.fresh)));
+  assert.deepEqual(channels, [true, true], 'mecz idzie szybkim kanałem UDP');
   assert.ok(Math.abs(ia.tick - ib.tick) < 20, `zegary obu graczy są blisko: ${ia.tick} i ${ib.tick}`);
   assert.deepEqual(ia.score, ib.score);
   console.log('      wyprzedzenie i poprawki predykcji:', JSON.stringify(ia.stats), JSON.stringify(ib.stats));
@@ -154,7 +159,7 @@ try {
   await a.waitForTimeout(400);
   await Promise.all([shot(a, '09-wynik-a'), shot(b, '09-wynik-b')]);
   assert.equal((await info(a)).status, 'over');
-  const wins = await a.evaluate(() => window.__app.lobby.players.map((p) => p.wins));
+  const wins = await a.evaluate(() => window.__app.lobby.players.map((p) => p?.wins ?? 0));
   assert.equal(wins[0] + wins[1], 1, 'wygrana zapisana raz');
   await a.keyboard.press('Enter');
   await b.waitForTimeout(400);
@@ -174,13 +179,14 @@ try {
 
   // Zaproszenie w trakcie gry solo wstrzymuje ją i przenosi do wspólnego meczu
   const d = await open('Brat', { viewport: { width: 1280, height: 720 } });
-  await a.waitForFunction(() => window.__app.lobby.players.every((p) => p?.online));
+  await a.waitForFunction(() => window.__app.lobby.players.filter((p) => p?.online).length === 2);
   await d.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /solo/.test(x.textContent)).focus());
   await d.keyboard.press('Enter');
   await d.keyboard.press('Enter');
   await status(d, 'playing');
   await a.evaluate(() => document.querySelector('#actions .btn').focus());
   await a.keyboard.press('Enter');
+  if (many) await a.keyboard.press('Enter');
   await status(d, 'paused');
   assert.match(await focused(d), /Gramy/);
   await d.keyboard.press('Enter');
@@ -197,7 +203,7 @@ try {
   await c.waitForTimeout(1200);
   await shot(c, '12-telefon-menu');
   await c.getByRole('button', { name: /solo/ }).tap();
-  await c.getByRole('button', { name: 'Łatwy' }).tap();
+  await c.getByRole('button', { name: /Łatw/ }).tap();
   await status(c, 'playing');
   await c.waitForTimeout(600);
   await shot(c, '13-telefon-gra');
@@ -232,4 +238,5 @@ try {
 } finally {
   await browser.close();
   await server.close();
+  process.exit(); // biblioteka UDP trzyma własne wątki
 }

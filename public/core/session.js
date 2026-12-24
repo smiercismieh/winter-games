@@ -3,13 +3,14 @@ import { Match } from '../../shared/match.js';
 
 const SNAP = 120; // skok większy niż tyle jednostek na tick to teleport, nie ruch
 const DEDUPE_TICKS = 12;
+const REDUNDANCY = 12; // tyle ostatnich ticków wejścia niesie każdy pakiet
 
 /** Wspólna część: krok symulacji, interpolacja między tickami, wygładzanie poprawek. */
 class Session {
-  constructor(sim, seed, onEvent) {
+  constructor(sim, seed, onEvent, players) {
     this.sim = sim;
     this.onEvent = onEvent;
-    this.match = new Match(sim, seed);
+    this.match = new Match(sim, seed, players);
     this.acc = 0;
     this.prev = this.positions();
     this.offset = this.prev.map(() => ({ x: 0, y: 0 }));
@@ -45,11 +46,11 @@ class Session {
   }
 }
 
-/** Gra na jednym urządzeniu: dwóch ludzi, człowiek z botem albo pokaz w menu. */
+/** Gra na jednym urządzeniu: ludzie przy jednej klawiaturze, boty albo pokaz w menu. */
 export class LocalSession extends Session {
-  /** drivers: dla każdego miejsca funkcja (state) => bity */
+  /** drivers: dla każdego gracza funkcja (state) => bity */
   constructor({ sim, seed, onEvent, drivers }) {
-    super(sim, seed, onEvent);
+    super(sim, seed, onEvent, drivers.length);
     this.drivers = drivers;
   }
 
@@ -76,29 +77,36 @@ export class LocalSession extends Session {
 /**
  * Gra po LAN. Serwer liczy prawdę, a przeglądarka wyprzedza go o kilka ticków, więc własny ruch
  * widać od razu. Po każdej migawce cofamy się do stanu serwera i odtwarzamy brakujące ticki.
+ * Kanał może gubić pakiety i mieszać ich kolejność, dlatego każda wiadomość jest samowystarczalna.
  */
 export class NetSession extends Session {
-  constructor({ sim, seat, send, onEvent }) {
-    super(sim, 1, onEvent);
-    this.seat = seat;
+  constructor({ sim, slot, players, n, send, onEvent }) {
+    super(sim, 1, onEvent, players);
+    this.slot = slot;
+    this.n = n; // numer meczu, odsiewa spóźnione pakiety z poprzedniego
     this.send = send;
     this.synced = false;
     this.latest = null;
     this.incoming = [];
     this.history = new Map(); // tick -> własne bity
-    this.moves = [{ k: -1, b: 0 }]; // zmiany przycisków przeciwnika wraz z tickiem
+    this.moves = Array.from({ length: players }, () => [{ k: -1, b: 0 }]); // zmiany przycisków każdego gracza
     this.need = 1.5; // ile ticków wyprzedzenia zjada sieć
-    this.lastSnap = -1;
     this.lead = 3;
+    this.lastSnap = -1;
+    this.lastAt = 0;
+    this.gap = 0; // najdłuższa przerwa w odbiorze od ostatniego pomiaru
     this.fired = [];
-    this.confirmed = { status: 'countdown', count: this.match.count, score: [0, 0], winner: null };
+    this.confirmed = { status: 'countdown', count: this.match.count, score: Array(players).fill(0), winner: null };
     this.stats = { corrections: 0, maxFix: 0, lead: 0 };
   }
 
-  receive(msg) {
-    this.latest = msg;
-    this.incoming.push(...msg.e);
+  receive(msg, now = performance.now()) {
+    if (msg.n !== this.n || msg.k <= this.lastSnap) return;
+    if (this.lastAt) this.gap = Math.max(this.gap, now - this.lastAt);
+    this.lastAt = now;
+    for (const [tick, e] of msg.e) if (tick > this.lastSnap) this.incoming.push([tick, e]);
     if (this.incoming.length > 200) this.incoming.splice(0, this.incoming.length - 200);
+    this.latest = msg;
     this.confirmed = { status: msg.st, count: msg.c, score: [...msg.s.score], winner: msg.s.winner };
     if (msg.m !== null && this.synced) {
       const used = this.match.tick - msg.k - msg.m;
@@ -106,18 +114,19 @@ export class NetSession extends Session {
       this.need += (Math.max(0, Math.min(14, used)) - this.need) * (used > this.need ? 0.08 : 0.02);
     }
     this.lastSnap = msg.k;
-    this.opponent(msg.k, msg.i[1 - this.seat]);
+    msg.i.forEach((change, p) => this.opponent(p, change));
   }
 
-  /** Przeciwnik zmienił przyciski od ticku k. Bywa, że ten tick jest jeszcze przed nami. */
-  opponent(k, b) {
-    if (this.moves.at(-1).b === b) return;
-    this.moves.push({ k, b });
-    if (this.moves.length > 40) this.moves.shift();
+  /** Gracz p zmienił przyciski w ticku k. Bywa, że ten tick jest jeszcze przed nami. */
+  opponent(p, [k, b]) {
+    const list = this.moves[p];
+    if (!list || p === this.slot || k <= list.at(-1).k) return;
+    list.push({ k, b });
+    if (list.length > 40) list.shift();
   }
 
-  opponentAt(tick) {
-    return (this.moves.findLast((m) => m.k <= tick) ?? this.moves[0]).b;
+  inputsAt(tick, own) {
+    return this.moves.map((list, p) => (p === this.slot ? own : (list.findLast((m) => m.k <= tick) ?? list[0]).b));
   }
 
   advance(dt, readInput) {
@@ -139,13 +148,20 @@ export class NetSession extends Session {
       const bits = readInput();
       this.history.set(tick, bits);
       this.history.delete(tick - 240);
-      this.send({ t: 'i', k: tick, b: bits, a: this.lastSnap });
       this.predict(tick, bits);
     }
+    if (n) this.sendInputs();
+  }
+
+  sendInputs() {
+    const k = this.match.tick;
+    const b = [];
+    for (let t = k - REDUNDANCY + 1; t <= k; t++) if (this.history.has(t)) b.push(this.history.get(t));
+    this.send({ t: 'i', n: this.n, k, b, a: this.lastSnap });
   }
 
   predict(tick, bits) {
-    const events = this.stepMatch(this.seat === 0 ? [bits, this.opponentAt(tick)] : [this.opponentAt(tick), bits]);
+    const events = this.stepMatch(this.inputsAt(tick, bits));
     for (const e of events) if (!e.sure) this.fire(e, tick);
   }
 
@@ -163,11 +179,11 @@ export class NetSession extends Session {
       target = msg.k + Math.ceil(this.need) + 2;
       this.lead = target - msg.k;
       this.synced = true;
+      this.history.clear();
     } else {
       this.lead += (target - msg.k - this.lead) * 0.1;
     }
-    const { t, i, e, m, ...snap } = msg;
-    this.match.restore(snap);
+    this.match.restore({ k: msg.k, st: msg.st, c: msg.c, s: msg.s });
     this.prev = this.positions();
     while (this.match.tick < target) {
       const tick = this.match.tick + 1;
@@ -176,10 +192,10 @@ export class NetSession extends Session {
     this.stats.lead = this.lead;
 
     const after = this.positions();
-    after.forEach((p, n) => {
-      const o = this.offset[n];
-      const dx = before[n].x - p.x;
-      const dy = before[n].y - p.y;
+    after.forEach((p, i) => {
+      const o = this.offset[i] ??= { x: 0, y: 0 };
+      const dx = (before[i]?.x ?? p.x) - p.x;
+      const dy = (before[i]?.y ?? p.y) - p.y;
       const size = Math.hypot(dx, dy);
       if (size > 0.5 && !lost) { this.stats.corrections++; this.stats.maxFix = Math.max(this.stats.maxFix, size); }
       if (lost || size > SNAP) { o.x = 0; o.y = 0; } else { o.x += dx; o.y += dy; }
@@ -191,11 +207,9 @@ export class NetSession extends Session {
     const key = `${e.type}:${e.k ?? ''}`;
     if (this.fired.some((f) => f.key === key && Math.abs(f.tick - tick) <= DEDUPE_TICKS)) return;
     this.fired.push({ key, tick });
-    if (this.fired.length > 40) this.fired.shift();
+    if (this.fired.length > 80) this.fired.shift();
     this.onEvent(e);
   }
 
   get info() { return this.confirmed; }
-  pause() { this.send({ t: 'pause' }); }
-  resume() { this.send({ t: 'resume' }); }
 }

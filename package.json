@@ -19,5 +19,8 @@
   },
   "devDependencies": {
     "playwright-core": "^1.66.1"
+  },
+  "optionalDependencies": {
+    "node-datachannel": "^0.33.7"
   }
 }

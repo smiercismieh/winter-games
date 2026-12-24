@@ -29,6 +29,7 @@
         <nav id="games" aria-label="Gry"></nav>
         <h2 id="game-title"></h2>
         <p id="game-desc"></p>
+        <p id="game-size"></p>
         <div id="actions"></div>
       </section>
       <section class="room" id="room" aria-label="Gracze"></section>
@@ -38,9 +39,8 @@
 </main>
 
 <div id="game" hidden>
-  <div class="side left"><span class="name"></span><span class="score">0</span></div>
+  <div id="hud"></div>
   <button id="pause-btn" type="button" aria-label="Pauza (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
-  <div class="side right"><span class="name"></span><span class="score">0</span></div>
   <div id="count" aria-live="assertive"></div>
   <div id="help"></div>
   <div id="touch"></div>

@@ -1,36 +1,38 @@
 import { randomUUID } from 'node:crypto';
-import { TICK_MS } from '../shared/constants.js';
+import { BOT_NAMES, MAX_SEATS, TICK_MS, playersOf } from '../shared/constants.js';
 import { Match } from '../shared/match.js';
 
-const MAX_BUFFERED_INPUTS = 120;
+const MAX_AHEAD = 120; // tyle ticków w przód przyjmujemy wejścia
 const SILENCE_TICKS = 20; // po tylu tickach bez wejścia uznajemy, że gracz nic nie wciska
 const MAX_CATCHUP = 15;
 const CLOGGED_TICKS = 18; // tyle niepotwierdzonych migawek oznacza zator w sieci
 const CLOGGED_EVERY = 6; // wtedy wysyłamy co szóstą, żeby kolejka się rozładowała
+const MAX_EVENT_LOG = 300;
+
+/** Stan łącza jednego gracza w meczu. */
+const freshLink = () => ({ inputs: new Map(), last: 0, used: 0, lastK: -1, change: [-1, 0], margin: Infinity, ack: -1, sent: -99, log: [] });
 
 /**
- * Jeden serwer = jeden pokój = dwa miejsca. Pokój trzyma lobby, propozycję gry i mecz.
+ * Jeden serwer = jeden pokój, do czterech osób. Pokój trzyma miejsca, zaproszenie i mecz.
+ * Miejsce (seat) należy do osoby w pokoju, pozycja (slot) do gracza w meczu: człowieka albo bota.
  * Serwer jest jedynym źródłem prawdy o stanie meczu.
  */
 export class Room {
-  constructor({ games, tally, loadSim, now = () => performance.now(), log = () => {}, version = '' }) {
-    this.log = log;
-    this.version = version;
-    this.games = games;
-    this.tally = tally;
-    this.loadSim = loadSim;
-    this.now = now;
+  constructor({ games, tally, loadGame, now = () => performance.now(), log = () => {}, version = '' }) {
+    Object.assign(this, { games, tally, loadGame, now, log, version });
     this.clients = new Set();
-    this.seats = [null, null]; // { token, name, client | null, ...wejścia }
-    this.proposal = null; // { game, by }
+    this.seats = Array(MAX_SEATS).fill(null); // { token, name, client | null }
+    this.proposal = null; // { game, by, bots, yes, no }
     this.session = null; // trwający mecz
+    this.sessions = 0;
     this.timer = null;
   }
 
   // ---------- połączenia ----------
 
-  connect(send, close) {
-    const client = { send, close, token: null, name: '', seat: null };
+  /** send: pewny kanał, fast: szybki kanał do danych z meczu (może gubić). */
+  connect(send, close, fast = send) {
+    const client = { send, close, fast, token: null, name: '', seat: null };
     this.clients.add(client);
     return client;
   }
@@ -40,28 +42,31 @@ export class Room {
     if (client.seat === null) return;
     const { seat } = client;
     this.seats[seat].client = null;
-    if (this.proposal?.by === seat) this.proposal = null;
-    if (this.session) this.hold(seat);
-    else {
-      this.seats[seat] = null;
-      // Zwolniło się imię, np. gdy ktoś przeszedł z przeglądarki do ikony na telefonie.
-      const other = this.seats[1 - seat];
-      if (other?.client) other.name = this.uniqueName(other.client.name, 1 - seat);
-    }
+    this.withdraw(seat);
+    if (this.slotOf(seat)) this.hold(seat);
+    else this.freeSeat(seat);
     this.fillSeats();
     this.broadcastLobby();
+  }
+
+  freeSeat(seat) {
+    this.seats[seat] = null;
+    // Zwolniło się imię, np. gdy ktoś przeszedł z przeglądarki do ikony na telefonie.
+    this.seats.forEach((p, i) => { if (p?.client) p.name = this.uniqueName(p.client.name, i); });
   }
 
   /** Gracz zniknął w trakcie meczu: miejsce czeka na niego, mecz stoi. */
   hold(seat) {
     this.suspend(seat);
-    if (!this.seats.some((x) => x?.client)) this.endSession();
+    if (!this.humans().some((s) => this.seats[s.seat]?.client)) this.endSession();
   }
 
   suspend(seat) {
     const s = this.session;
-    s.loaded[seat] = false;
-    s.rematch[seat] = false;
+    const slot = this.slotOf(seat);
+    if (!slot) return;
+    slot.loaded = false;
+    slot.rematch = false;
     s.match?.pause();
     s.pausedBy = null;
   }
@@ -74,15 +79,19 @@ export class Room {
     if (client.seat === null) return;
     const { seat } = client;
     switch (msg.t) {
-      case 'i': return this.input(seat, msg.k, msg.b, msg.a);
-      case 'p': return client.send({ t: 'p', x: Number(msg.x) || 0 });
+      case 'i': return this.input(seat, msg);
+      case 'p': return client.fast({ t: 'p', x: Number(msg.x) || 0 });
       case 'q': return this.quality(seat, msg);
-      case 'propose': return this.propose(seat, msg.game);
-      case 'cancel': return this.cancel();
+      case 'propose': return this.propose(seat, msg.game, msg.bots);
+      case 'accept': return this.accept(seat);
+      case 'decline': return this.decline(seat);
+      case 'cancel': return this.cancel(seat);
+      case 'go': return this.go(seat);
       case 'loaded': return this.loaded(seat, msg.id);
       case 'pause': return this.pause(seat);
       case 'resume': return this.resume();
       case 'rematch': return this.rematch(seat);
+      case 'drop': return this.drop(seat);
       case 'leave': return this.leave(seat);
       default:
     }
@@ -99,7 +108,7 @@ export class Room {
         this.clients.delete(other);
         if (other.seat !== null) {
           this.seats[other.seat].client = null;
-          if (this.session) this.suspend(other.seat);
+          this.suspend(other.seat);
         }
         other.seat = null;
         other.close();
@@ -110,16 +119,15 @@ export class Room {
     else this.fillSeats();
     client.send({ t: 'welcome', token: client.token, v: this.version });
     this.broadcastLobby();
-    if (this.session && client.seat !== null) this.sendStart(client.seat);
+    if (client.seat !== null) this.sendStart(this.slotOf(client.seat));
   }
 
   sit(client, seat) {
     client.seat = seat;
-    this.seats[seat] = { token: client.token, client, name: this.uniqueName(client.name, seat), ...freshInput() };
+    this.seats[seat] = { token: client.token, client, name: this.uniqueName(client.name, seat) };
   }
 
   fillSeats() {
-    if (this.session) return;
     for (const client of this.clients) {
       if (client.token === null || client.seat !== null) continue;
       const free = this.seats.indexOf(null);
@@ -130,8 +138,12 @@ export class Room {
 
   uniqueName(name, seat) {
     const base = name || `Gracz ${seat + 1}`;
-    const other = this.seats[1 - seat]?.name;
-    return other && other.toLocaleLowerCase('pl') === base.toLocaleLowerCase('pl') ? `${base} 2` : base;
+    const low = (x) => x.toLocaleLowerCase('pl');
+    const taken = this.seats.filter((p, i) => p && i !== seat).map((p) => low(p.name));
+    if (!taken.includes(low(base))) return base;
+    let n = 2;
+    while (taken.includes(low(`${base} ${n}`))) n++;
+    return `${base} ${n}`;
   }
 
   rename(client, name) {
@@ -140,28 +152,84 @@ export class Room {
     this.broadcastLobby();
   }
 
-  // ---------- lobby ----------
+  // ---------- zaproszenia ----------
 
-  propose(seat, game) {
-    if (this.session || !this.games.some((g) => g.id === game)) return;
-    // Drugi gracz wybrał to samo: obaj chcą, więc gramy.
-    if (this.proposal && this.proposal.by !== seat && this.proposal.game === game) return this.start(game);
-    if (!this.seats[1 - seat]) return;
-    this.proposal = { game, by: seat };
+  /** Osoby, które mogą odpowiedzieć na zaproszenie. */
+  invited() {
+    return this.seats.map((_, i) => i).filter((i) => this.seats[i]?.client && i !== this.proposal?.by);
+  }
+
+  propose(seat, gameId, bots) {
+    const game = this.games.find((g) => g.id === gameId);
+    if (this.session || !game) return;
+    // Druga osoba wybrała to samo: obie chcą, więc gramy.
+    if (this.proposal && this.proposal.by !== seat && this.proposal.game === gameId) return this.accept(seat);
+    if (this.proposal && this.proposal.by !== seat) return;
+    if (!this.seats.some((p, i) => p?.client && i !== seat)) return;
+    const level = playersOf(game).max > 2 && [0, 1, 2].includes(bots) ? bots : null;
+    this.proposal = { game: gameId, by: seat, bots: level, yes: [], no: [] };
     this.broadcastLobby();
   }
 
-  cancel() {
+  accept(seat) {
+    const p = this.proposal;
+    if (!p || p.by === seat || this.session) return;
+    p.no = p.no.filter((s) => s !== seat);
+    if (!p.yes.includes(seat)) p.yes.push(seat);
+    this.settle();
+  }
+
+  decline(seat) {
+    const p = this.proposal;
+    if (!p || p.by === seat) return;
+    p.yes = p.yes.filter((s) => s !== seat);
+    if (!p.no.includes(seat)) p.no.push(seat);
+    this.settle();
+  }
+
+  cancel(seat) {
+    if (this.proposal?.by !== seat) return this.decline(seat);
     this.proposal = null;
     this.broadcastLobby();
   }
+
+  /** Ktoś wyszedł z pokoju. */
+  withdraw(seat) {
+    const p = this.proposal;
+    if (!p) return;
+    if (p.by === seat) { this.proposal = null; return; }
+    p.yes = p.yes.filter((s) => s !== seat);
+    p.no = p.no.filter((s) => s !== seat);
+    this.settle();
+  }
+
+  /** Startujemy, gdy jest komplet albo wszyscy odpowiedzieli. */
+  settle() {
+    const p = this.proposal;
+    const { max } = playersOf(this.games.find((g) => g.id === p.game));
+    const waiting = this.invited().filter((s) => !p.yes.includes(s) && !p.no.includes(s));
+    if (p.yes.length + 1 >= max || (!waiting.length && p.yes.length)) return this.start(p.game, [p.by, ...p.yes].slice(0, max), p.bots);
+    if (!waiting.length) this.proposal = null;
+    this.broadcastLobby();
+  }
+
+  go(seat) {
+    const p = this.proposal;
+    if (p?.by === seat && p.yes.length) this.start(p.game, [p.by, ...p.yes], p.bots);
+  }
+
+  // ---------- stan dla przeglądarek ----------
 
   lobbyState() {
     const s = this.session;
     return {
       players: this.seats.map((p) => p && { name: p.name, online: !!p.client, wins: this.tally.get(p.name) }),
       proposal: this.proposal,
-      match: s && { game: s.game, pausedBy: s.pausedBy, rematch: s.rematch, loaded: s.loaded },
+      match: s && {
+        game: s.game,
+        pausedBy: s.pausedBy,
+        slots: s.slots.map((x) => ({ seat: x.seat, name: x.name, loaded: x.loaded, rematch: x.rematch, online: x.seat === null || !!this.seats[x.seat]?.client })),
+      },
     };
   }
 
@@ -172,95 +240,118 @@ export class Room {
 
   // ---------- mecz ----------
 
-  async start(game) {
+  humans() {
+    return this.session ? this.session.slots.filter((x) => x.seat !== null) : [];
+  }
+
+  slotOf(seat) {
+    return this.humans().find((x) => x.seat === seat) ?? null;
+  }
+
+  clientOf(slot) {
+    return slot.seat === null ? null : this.seats[slot.seat]?.client ?? null;
+  }
+
+  async start(gameId, seats, bots) {
     this.proposal = null;
-    const session = { id: randomUUID(), game, sim: null, match: null, loaded: [false, false], rematch: [false, false], pausedBy: null, counted: false };
+    const game = this.games.find((g) => g.id === gameId);
+    const slots = [...seats].sort((a, b) => a - b).map((seat) => ({ seat, name: this.seats[seat].name, loaded: false, rematch: false, ...freshLink() }));
+    const session = { id: randomUUID(), n: ++this.sessions, game: gameId, bots, mod: null, match: null, slots, pausedBy: null, counted: false };
+    if (bots !== null) while (slots.length < playersOf(game).max) slots.push(this.makeBot(slots, bots));
+    slots.forEach((s, i) => { s.index = i; });
     this.session = session;
     this.broadcastLobby();
     try {
-      session.sim = await this.loadSim(game);
+      session.mod = await this.loadGame(gameId);
     } catch (e) {
-      console.error(`Gra ${game} nie wczytała się na serwerze:`, e);
+      console.error(`Gra ${gameId} nie wczytała się na serwerze:`, e);
       if (this.session === session) this.endSession('Gra nie wczytała się na serwerze.');
       return;
     }
     if (this.session !== session) return;
-    for (const seat of [0, 1]) this.sendStart(seat);
+    for (const slot of this.humans()) this.sendStart(slot);
   }
 
-  sendStart(seat) {
+  makeBot(slots, level) {
+    const name = BOT_NAMES.find((n) => !slots.some((s) => s.name === n));
+    return { seat: null, name, level, memory: null, loaded: true, rematch: true, ...freshLink() };
+  }
+
+  sendStart(slot) {
     const s = this.session;
-    if (!s.sim) return;
-    this.seats[seat]?.client?.send({ t: 'start', id: s.id, game: s.game, seat });
+    if (!slot || !s?.mod) return;
+    this.clientOf(slot)?.send({ t: 'start', id: s.id, n: s.n, game: s.game, slot: slot.index, players: s.slots.length });
   }
 
   loaded(seat, id) {
     const s = this.session;
-    if (!s?.sim || s.id !== id) return;
-    s.loaded[seat] = true;
-    if (s.loaded[0] && s.loaded[1]) {
-      this.resetInputs();
-      if (!s.match) s.match = new Match(s.sim, Math.floor(Math.random() * 2 ** 31));
-      else s.match.resume();
-      this.run();
-    }
+    const slot = this.slotOf(seat);
+    if (!slot || !s.mod || s.id !== id) return;
+    Object.assign(slot, freshLink(), { loaded: true, change: [s.match?.tick ?? -1, 0] });
+    if (s.slots.every((x) => x.loaded)) this.begin();
     this.broadcastLobby();
   }
 
-  resetInputs() {
-    for (const p of this.seats) {
-      if (!p) continue;
-      Object.assign(p, freshInput());
+  begin() {
+    const s = this.session;
+    if (!s.match) s.match = new Match(s.mod.sim, Math.floor(Math.random() * 2 ** 31), s.slots.length);
+    else s.match.resume();
+    this.run();
+  }
+
+  /** Wejście niesie kilka ostatnich ticków, więc zgubiony pakiet nadrabia następny. */
+  input(seat, { n, k, b, a }) {
+    const s = this.session;
+    const slot = this.slotOf(seat);
+    const m = s?.match;
+    if (!slot || !m || n !== s.n || !Number.isInteger(k) || !Array.isArray(b) || b.length > 32 || k > m.tick + MAX_AHEAD) return;
+    if (Number.isInteger(a) && a > slot.ack) {
+      slot.ack = Math.min(a, m.tick);
+      slot.log = slot.log.filter(([tick]) => tick > slot.ack);
     }
+    let changed = false;
+    b.forEach((raw, j) => {
+      const tick = k - (b.length - 1 - j);
+      if (tick <= slot.lastK || !Number.isInteger(raw)) return;
+      const bits = raw & 63;
+      if (bits !== slot.last) { slot.change = [tick, bits]; changed = true; }
+      slot.lastK = tick;
+      slot.last = bits;
+      slot.margin = Math.min(slot.margin, tick - m.tick);
+      if (tick > m.tick) slot.inputs.set(tick, bits);
+    });
+    if (changed) this.relay(slot);
   }
 
-  input(seat, k, b, ack) {
-    const m = this.session?.match;
-    if (!m || !Number.isInteger(k) || !Number.isInteger(b)) return;
-    const p = this.seats[seat];
-    if (k <= p.lastK || k > m.tick + MAX_BUFFERED_INPUTS) return;
-    const bits = b & 63;
-    // Zmianę przycisków przekazujemy drugiemu graczowi od razu, bez czekania na migawkę.
-    if (bits !== p.last) this.seats[1 - seat]?.client?.send({ t: 'o', k, b: bits });
-    p.lastK = k;
-    p.last = bits;
-    p.margin = Math.min(p.margin, k - m.tick);
-    if (Number.isInteger(ack)) p.ack = Math.max(p.ack, Math.min(ack, m.tick));
-    if (k > m.tick) p.inputs.set(k, p.last);
+  /** Zmianę przycisków przekazujemy pozostałym od razu, bez czekania na migawkę. */
+  relay(slot) {
+    const { n, slots } = this.session;
+    for (const other of slots) if (other !== slot) this.clientOf(other)?.fast({ t: 'o', n, p: slot.index, c: slot.change });
   }
 
-  /** Pomiary z przeglądarki, do podsumowania w terminalu po meczu. */
-  quality(seat, { rtt, worst, fps }) {
-    if (![rtt, worst, fps].every(Number.isFinite)) return;
-    const q = (this.seats[seat].quality ??= { rtt: [], peaks: [], fps: [] });
-    q.rtt.push(rtt);
-    q.fps.push(fps);
-    q.peaks.push(worst); // najgorszy pomiar z każdych pięciu sekund
-    if (q.rtt.length > 500) for (const list of [q.rtt, q.peaks, q.fps]) list.shift();
-  }
-
-  report() {
-    const mid = (a) => Math.round([...a].sort((x, y) => x - y)[a.length >> 1]);
-    for (const p of this.seats) {
-      if (!p?.quality?.rtt.length) continue;
-      const { rtt, peaks, fps } = p.quality;
-      const bad = peaks.filter((x) => x > 150).length;
-      this.log(`  ${p.name}: opóźnienie ${mid(rtt)} ms, zwykłe skoki do ${mid(peaks)} ms, najgorszy ${Math.round(Math.max(...peaks))} ms, zacięcia ponad 150 ms: ${bad} na ${peaks.length} odcinków po 5 s, ${mid(fps)} kl./s`);
-      p.quality = null;
-    }
-  }
-
-  takeInput(p, tick) {
-    if (!p) return 0;
-    const exact = p.inputs.get(tick);
-    p.inputs.delete(tick);
+  takeInput(slot, tick) {
+    const exact = slot.inputs.get(tick);
+    slot.inputs.delete(tick);
     if (exact !== undefined) {
-      p.used = exact;
+      slot.used = exact;
       return exact;
     }
-    if (tick - p.lastK > SILENCE_TICKS) return 0;
+    if (tick - slot.lastK > SILENCE_TICKS) return 0;
     // Spóźnione wejście: trzymamy ostatni znany stan przycisków.
-    return p.lastK < tick ? p.last : p.used;
+    return slot.lastK < tick ? slot.last : slot.used;
+  }
+
+  botInput(slot, tick) {
+    const { mod, match } = this.session;
+    if (match.status !== 'playing') return 0;
+    slot.memory ??= mod.bot.createBotMemory(Math.floor(Math.random() * 2 ** 31), slot.level);
+    const bits = mod.bot.bot(match.state, slot.index, slot.memory) & 63;
+    if (bits !== slot.last) {
+      slot.last = bits;
+      slot.change = [tick, bits];
+      this.relay(slot);
+    }
+    return bits;
   }
 
   run() {
@@ -285,36 +376,42 @@ export class Room {
   }
 
   tick(out) {
-    const { match } = this.session;
+    const s = this.session;
+    const { match, slots } = s;
     const tick = match.tick + 1;
-    const events = match.step([this.takeInput(this.seats[0], tick), this.takeInput(this.seats[1], tick)]);
+    const events = match.step(slots.map((x) => (x.seat === null ? this.botInput(x, tick) : this.takeInput(x, tick))));
     for (const e of events) out.push([tick, e]);
-    if (match.status === 'over' && !this.session.counted) {
-      this.session.counted = true;
-      this.tally.add(this.seats[match.state.winner].name);
+    if (match.status === 'over' && !s.counted) {
+      s.counted = true;
+      const winner = slots[match.state.winner];
+      if (winner.seat !== null) this.tally.add(winner.name);
       this.report();
       this.broadcastLobby();
     }
   }
 
   sendSnapshot(events) {
-    const snap = this.session.match.snapshot();
-    const inputs = this.seats.map((p) => p?.last ?? 0);
-    for (const p of this.seats) {
-      if (!p?.client) continue;
-      p.events.push(...events);
-      const clogged = p.ack >= 0 && snap.k - p.ack > CLOGGED_TICKS;
-      if (clogged && snap.k - p.sent < CLOGGED_EVERY) continue;
-      p.sent = snap.k;
-      p.client.send({ t: 's', ...snap, i: inputs, e: p.events, m: Number.isFinite(p.margin) ? p.margin : null });
-      p.events = [];
-      p.margin = Infinity; // następna migawka niesie najgorszy zapas od tej chwili
+    const { match, slots, n } = this.session;
+    const snap = match.snapshot();
+    const inputs = slots.map((x) => x.change);
+    for (const slot of slots) {
+      if (slot.seat === null) continue;
+      slot.log.push(...events);
+      if (slot.log.length > MAX_EVENT_LOG) slot.log.splice(0, slot.log.length - MAX_EVENT_LOG);
+      const client = this.clientOf(slot);
+      if (!client) continue;
+      const clogged = slot.ack >= 0 && snap.k - slot.ack > CLOGGED_TICKS;
+      if (clogged && snap.k - slot.sent < CLOGGED_EVERY) continue;
+      slot.sent = snap.k;
+      // Zdarzenia idą w każdej migawce, dopóki gracz nie potwierdzi, że je ma.
+      client.fast({ t: 's', n, ...snap, i: inputs, e: slot.log, m: Number.isFinite(slot.margin) ? slot.margin : null });
+      slot.margin = Infinity; // następna migawka niesie najgorszy zapas od tej chwili
     }
   }
 
   pause(seat) {
     const s = this.session;
-    if (!s?.match || (s.match.status !== 'playing' && s.match.status !== 'countdown')) return;
+    if (!this.slotOf(seat) || (s.match?.status !== 'playing' && s.match?.status !== 'countdown')) return;
     s.match.pause();
     s.pausedBy = seat;
     this.broadcastLobby();
@@ -322,7 +419,7 @@ export class Room {
 
   resume() {
     const s = this.session;
-    if (!s?.match || !s.loaded[0] || !s.loaded[1]) return;
+    if (!s?.match || !s.slots.every((x) => x.loaded)) return;
     s.pausedBy = null;
     s.match.resume();
     this.broadcastLobby();
@@ -330,31 +427,91 @@ export class Room {
 
   rematch(seat) {
     const s = this.session;
-    if (s?.match?.status !== 'over') return;
-    s.rematch[seat] = true;
-    if (s.rematch[0] && s.rematch[1]) return this.start(s.game);
+    const slot = this.slotOf(seat);
+    if (!slot || s.match?.status !== 'over') return;
+    slot.rematch = true;
+    if (s.slots.every((x) => x.rematch)) return this.start(s.game, this.humans().map((x) => x.seat), s.bots);
+    this.broadcastLobby();
+  }
+
+  /** Zamienia człowieka w bota, żeby reszta mogła grać dalej. */
+  toBot(slot) {
+    const { seat } = slot;
+    Object.assign(slot, { seat: null, level: this.session.bots ?? 1, memory: null, loaded: true, rematch: true, last: 0, change: [this.session.match?.tick ?? -1, 0] });
+    slot.name = BOT_NAMES.find((n) => !this.session.slots.some((s) => s !== slot && s.name === n));
+    return seat;
+  }
+
+  canReplace() {
+    return playersOf(this.games.find((g) => g.id === this.session.game)).max > 2;
+  }
+
+  /** Pozostali nie chcą czekać na rozłączonych. */
+  drop(seat) {
+    if (!this.slotOf(seat) || !this.canReplace()) return;
+    for (const slot of this.humans()) if (!this.clientOf(slot)) this.freeSeat(this.toBot(slot));
+    this.fillSeats();
+    const s = this.session;
+    if (s.slots.every((x) => x.loaded)) {
+      if (s.match) this.resume();
+      else this.begin();
+    }
     this.broadcastLobby();
   }
 
   leave(seat) {
-    if (this.session) this.endSession(`${this.seats[seat].name} wraca do menu.`, seat);
+    const slot = this.slotOf(seat);
+    if (!slot) return;
+    const stay = this.humans().filter((x) => x !== slot && this.clientOf(x));
+    if (stay.length < 2 || !this.canReplace()) return this.endSession(`${slot.name} wraca do menu.`, seat);
+    const { name } = slot;
+    this.toBot(slot);
+    this.seats[seat].client.send({ t: 'stop', reason: null });
+    for (const x of stay) this.clientOf(x).send({ t: 'note', text: `${name} wychodzi, dalej gra bot` });
+    const s = this.session;
+    if (s.match?.status === 'over' && s.slots.every((x) => x.rematch)) return this.start(s.game, this.humans().map((x) => x.seat), s.bots);
+    if (!s.match && s.mod && s.slots.every((x) => x.loaded)) this.begin();
+    this.broadcastLobby();
   }
 
   endSession(reason = null, by = null) {
     this.report();
+    const humans = this.humans();
     this.session = null;
     clearTimeout(this.timer);
     this.timer = null;
-    this.seats.forEach((p, i) => {
-      if (p?.client) p.client.send({ t: 'stop', reason: i === by ? null : reason });
-      else this.seats[i] = null;
-    });
+    for (const { seat } of humans) {
+      const p = this.seats[seat];
+      if (p?.client) p.client.send({ t: 'stop', reason: seat === by ? null : reason });
+      else this.freeSeat(seat);
+    }
     this.fillSeats();
     this.broadcastLobby();
   }
-}
 
-const freshInput = () => ({ inputs: new Map(), last: 0, used: 0, lastK: -1, margin: Infinity, ack: -1, sent: -99, events: [] });
+  // ---------- pomiary ----------
+
+  /** Pomiary z przeglądarki, do podsumowania w terminalu po meczu. */
+  quality(seat, { rtt, gap, frame, fps, udp }) {
+    const slot = this.slotOf(seat);
+    if (!slot || ![rtt, gap, frame, fps].every(Number.isFinite)) return;
+    slot.quality ??= [];
+    slot.quality.push({ rtt, gap, frame, fps, udp: !!udp });
+    if (slot.quality.length > 500) slot.quality.shift();
+  }
+
+  report() {
+    for (const slot of this.humans()) {
+      const q = slot.quality;
+      if (!q?.length) continue;
+      const mid = (key) => Math.round(q.map((x) => x[key]).sort((x, y) => x - y)[q.length >> 1]);
+      const top = (key) => Math.round(Math.max(...q.map((x) => x[key])));
+      const channel = q.at(-1).udp ? 'UDP' : 'TCP';
+      this.log(`  ${slot.name} [${channel}]: opóźnienie ${mid('rtt')} ms, przerwy w odbiorze zwykle ${mid('gap')} ms, najdłuższa ${top('gap')} ms, ponad 150 ms w ${q.filter((x) => x.gap > 150).length} z ${q.length} odcinków po 5 s; ${mid('fps')} kl./s, najdłuższa klatka ${top('frame')} ms`);
+      slot.quality = null;
+    }
+  }
+}
 
 export function cleanName(name) {
   return typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 14) : '';

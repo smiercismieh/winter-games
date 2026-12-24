@@ -1,4 +1,4 @@
-import { TICK_RATE } from '/shared/constants.js';
+import { BOT_NAMES, MAX_SEATS, TICK_RATE, playersOf } from '/shared/constants.js';
 import { GameAudio, silentAudio } from '/core/audio.js';
 import { Connection } from '/core/connection.js';
 import { BarHider, canFullscreen, enterFullscreen, isTouch, needsHomeScreen } from '/core/fullscreen.js';
@@ -11,6 +11,7 @@ import { Stage } from '/core/stage.js';
 
 const $ = (sel) => document.querySelector(sel);
 const LEVELS = ['Łatwy', 'Średni', 'Trudny'];
+const LEVELS_MANY = ['Łatwe', 'Średnie', 'Trudne'];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const store = {
@@ -38,19 +39,26 @@ const bar = new BarHider($('#swipe'));
 
 const info = await fetch('/api/info').then((r) => r.json());
 const games = info.games;
+const isParty = (game) => playersOf(game).max > 2; // gra dla więcej niż dwóch osób
+
+const emptyLobby = () => ({ players: Array(MAX_SEATS).fill(null), proposal: null, match: null, seat: null });
 
 const app = {
   selected: games.find((g) => g.id === store.get('game')) ?? games[0],
-  lobby: { players: [null, null], proposal: null, match: null, seat: null },
+  lobby: emptyLobby(),
   online: false,
   joined: false,
   version: null,
   stale: false, // serwer ma nowszą wersję gry niż ta strona
   replaced: false,
-  play: null, // { mode: 'solo' | 'duo' | 'net', game, session, names, seat, ... }
-  ask: store.get('name') ? null : 'name', // okno otwarte przez gracza: name | level | install
+  play: null, // { mode: 'solo' | 'duo' | 'net', game, session, slot, players, … }
+  ask: store.get('name') ? null : 'name', // okno otwarte przez gracza: name | solo | duo | net | install
   attract: null,
 };
+
+/** Inne osoby, które są teraz w pokoju. */
+const others = () => app.lobby.players.filter((p, i) => p?.online && i !== app.lobby.seat);
+const inMatch = () => app.lobby.match?.slots.some((s) => s.seat === app.lobby.seat && s.seat !== null);
 
 // ---------- moduły gier ----------
 
@@ -68,9 +76,9 @@ function loadGame(id) {
 
 const newSeed = () => (Math.random() * 2 ** 31) | 0;
 
-function botDriver(bot, seat, level) {
+function botDriver(bot, slot, level) {
   const memory = bot.createBotMemory(newSeed(), level);
-  return (state) => bot.bot(state, seat, memory);
+  return (state) => bot.bot(state, slot, memory);
 }
 
 // ---------- pokaz w menu ----------
@@ -81,9 +89,10 @@ async function startAttract() {
     const { sim, client, bot } = await loadGame(game.id);
     if (app.play || app.selected !== game) return;
     const view = client.createView({ audio: silentAudio, calm });
-    const session = new LocalSession({ sim, seed: newSeed(), onEvent: (e) => view.event(e), drivers: [botDriver(bot, 0, 1), botDriver(bot, 1, 1)] });
+    const drivers = Array.from({ length: playersOf(game).max }, (_, i) => botDriver(bot, i, 1));
+    const session = new LocalSession({ sim, seed: newSeed(), onEvent: (e) => view.event(e), drivers });
     session.match.count = 1;
-    app.attract = { view, session };
+    app.attract = { view, session, names: [] };
     // Scena siedzi nad zaspą z menu
     stage.show(view, sim.WORLD, () => ({ top: 0, bottom: Math.max(120, $('#bank').offsetTop - $('#hub').scrollTop + Math.min(26, innerHeight * 0.02)) }));
   } catch (e) {
@@ -94,7 +103,8 @@ async function startAttract() {
 
 // ---------- rozgrywka ----------
 
-async function beginPlay({ mode, game, level = 1, seat = 0, id = null }) {
+/** bots: poziom botów na wolnych miejscach albo null (bez botów). */
+async function beginPlay({ mode, game, bots = null, slot = 0, players = 2, n = 0, id = null }) {
   app.ask = null;
   let mod;
   try {
@@ -105,17 +115,24 @@ async function beginPlay({ mode, game, level = 1, seat = 0, id = null }) {
     if (mode === 'net') conn.send({ t: 'leave' });
     return;
   }
-  if (mode === 'net' && app.lobby.match === null) return;
+  if (mode === 'net' && !inMatch()) return;
   app.attract = null;
   const view = mod.client.createView({ audio, calm });
   const onEvent = (e) => view.event(e);
-  const play = { mode, game, level, seat, id, view, score: [0, 0], shownCount: null, overAt: 0, lastStatus: null };
+  const play = { mode, game, bots, slot, id, view, shownCount: null, overAt: 0, lastStatus: null };
   if (mode === 'net') {
-    play.session = new NetSession({ sim: mod.sim, seat, send: (m) => conn.send(m), onEvent });
+    play.session = new NetSession({ sim: mod.sim, slot, players, n, send: (m) => conn.fast(m), onEvent });
   } else {
-    const human = (i) => () => input.read(i);
-    play.session = new LocalSession({ sim: mod.sim, seed: newSeed(), onEvent, drivers: [human(0), mode === 'duo' ? human(1) : botDriver(mod.bot, 1, level)] });
+    const humans = mode === 'duo' ? 2 : 1;
+    const drivers = Array.from({ length: humans }, (_, i) => () => input.read(i));
+    const total = bots === null ? humans : playersOf(game).max;
+    while (drivers.length < total) drivers.push(botDriver(mod.bot, drivers.length, bots));
+    play.session = new LocalSession({ sim: mod.sim, seed: newSeed(), onEvent, drivers });
+    players = total;
+    if (mode === 'duo') play.slot = null;
   }
+  play.players = players;
+  play.score = Array(players).fill(0);
   app.play = play;
   document.body.dataset.screen = 'game';
   document.body.classList.add('playing');
@@ -124,7 +141,7 @@ async function beginPlay({ mode, game, level = 1, seat = 0, id = null }) {
   input.mountTouch($('#touch'), game.touch ?? { pad: ['left', 'right'], buttons: ['a'] });
   input.start(mode === 'duo' ? 'duo' : 'solo');
   renderHelp(game, mode);
-  document.querySelectorAll('.side .score').forEach((el) => { el.textContent = '0'; });
+  buildHud(play);
   stage.show(view, mod.sim.WORLD);
   bar.start();
   document.activeElement?.blur();
@@ -154,21 +171,28 @@ function leavePlay() {
 function pausePlay() {
   const p = app.play;
   if (!p || !['playing', 'countdown'].includes(p.session.info.status)) return;
-  p.session.pause();
+  if (p.mode === 'net') conn.send({ t: 'pause' });
+  else p.session.pause();
   render();
 }
 
 function resumePlay() {
-  app.play?.session.resume();
+  const p = app.play;
+  if (p?.mode === 'net') conn.send({ t: 'resume' });
+  else p?.session.resume();
   render();
 }
 
 function names() {
   const p = app.play;
+  if (p.mode === 'net') {
+    const slots = app.lobby.match?.slots;
+    return Array.from({ length: p.players }, (_, i) => slots?.[i]?.name ?? p.names?.[i] ?? `Gracz ${i + 1}`);
+  }
   const mine = store.get('name') || 'Gracz 1';
-  if (p.mode === 'solo') return [mine, `Bot (${LEVELS[p.level].toLowerCase()})`];
-  if (p.mode === 'duo') return [mine, 'Gracz 2'];
-  return app.lobby.players.map((x, i) => x?.name ?? `Gracz ${i + 1}`);
+  if (!isParty(p.game)) return [mine, p.mode === 'solo' ? `Bot (${LEVELS[p.bots].toLowerCase()})` : 'Gracz 2'];
+  const humans = p.mode === 'duo' ? [mine, 'Gracz 2'] : [mine];
+  return [...humans, ...BOT_NAMES].slice(0, p.players);
 }
 
 // ---------- pętla ----------
@@ -178,34 +202,46 @@ let time = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   stage.measure(now - lastFrame);
+  if (app.play && now - lastFrame < 5000) meter.frame = Math.max(meter.frame, now - lastFrame);
   const ms = Math.min(100, now - lastFrame);
   lastFrame = now;
   time += ms / 1000;
   const current = app.play ?? app.attract;
   if (!current) return;
-  const { session, view } = current;
+  const { session } = current;
   session.advance(ms, () => input.read(0));
-  const status = session.info.status;
+  const { status, count } = session.info;
   const frozen = app.play && status === 'paused';
-  session.view((state) => stage.draw(state, { dt: frozen ? 0 : ms / 1000, time, status, hub: !app.play, seat: current.seat ?? null, mode: current.mode ?? null }));
+  session.view((state) => stage.draw(state, {
+    dt: frozen ? 0 : ms / 1000, time, status, count, hub: !app.play, slot: current.slot ?? null, names: current.names ?? [],
+  }));
   if (app.play) updateHud(app.play, now);
   else if (status === 'over') {
     current.overAt ??= now;
     if (now - current.overAt > 4500) { app.attract = null; startAttract(); }
   }
-  if (view !== stage.view) stage.dirty = true;
+}
+
+/** Gry dla dwóch osób mają duży wynik po bokach, gry grupowe rząd plakietek u góry. */
+function buildHud(p) {
+  const party = isParty(p.game);
+  $('#game').classList.toggle('party', party);
+  $('#hud').className = party ? 'chips' : 'sides';
+  $('#hud').replaceChildren(...Array.from({ length: p.players }, (_, i) => h('div', { class: party ? 'chip' : `side ${i ? 'right' : 'left'}`, style: `--c:var(--p${i + 1})` },
+    h('span', { class: 'name' }), h('span', { class: 'score' }, '0'))));
 }
 
 function updateHud(p, now) {
   const { status, count, score } = p.session.info;
-  ['.side.left .score', '.side.right .score'].forEach((sel, i) => {
-    if (p.score[i] === score[i]) return;
-    const el = $(sel);
-    el.textContent = score[i];
+  score.forEach((value, i) => {
+    if (p.score[i] === value) return;
+    const el = $('#hud').children[i]?.querySelector('.score');
+    if (!el) return;
+    el.textContent = value;
     el.classList.remove('bump');
     void el.offsetWidth;
-    if (score[i] > p.score[i]) el.classList.add('bump');
-    p.score[i] = score[i];
+    if (value > p.score[i]) el.classList.add('bump');
+    p.score[i] = value;
   });
   const digit = status === 'countdown' && (p.mode !== 'net' || p.session.synced) ? Math.max(1, Math.ceil(count / TICK_RATE)) : null;
   if (digit !== p.shownCount) {
@@ -216,8 +252,7 @@ function updateHud(p, now) {
   }
   if (status !== p.lastStatus) {
     p.lastStatus = status;
-    if (status === 'over') p.overAt = now;
-    if (status !== 'over') p.overAt = 0;
+    p.overAt = status === 'over' ? now : 0;
     render();
   }
   // Chwila na radość, zanim wynik zasłoni ekran
@@ -228,7 +263,8 @@ function updateHud(p, now) {
 
 const linkText = () => {
   const fps = `${stage.fps} kl./s`;
-  return app.play?.mode === 'net' ? `Opóźnienie ${Math.round(meter.rtt)} ms, najgorsze ${Math.round(meter.worst)} ms, ${fps}` : `Płynność: ${fps}`;
+  if (app.play?.mode !== 'net') return `Płynność: ${fps}`;
+  return `${conn.fastLink.fresh ? 'UDP' : 'TCP'}, opóźnienie ${Math.round(meter.rtt)} ms, przerwy do ${Math.round(meter.gap)} ms, ${fps}`;
 };
 
 function toggleLink() {
@@ -237,33 +273,38 @@ function toggleLink() {
 }
 
 setInterval(() => {
-  if (app.play?.mode === 'net' && app.online) meter.tick(stage.fps);
+  if (app.play?.mode === 'net' && app.online) meter.tick({ session: app.play.session, fps: stage.fps, udp: conn.fastLink.fresh });
   if (!$('#net').hidden) $('#net').textContent = linkText();
 }, 1000);
 
 // ---------- widok menu ----------
 
 function renderHub() {
-  const { players, seat, proposal } = app.lobby;
   const g = app.selected;
   document.documentElement.style.setProperty('--accent', g.accent ?? '#cf2747');
   $('#game-title').textContent = g.title;
   $('#game-desc').textContent = g.description;
+  $('#game-size').textContent = isParty(g) ? `2-${playersOf(g).max} osoby` : '2 osoby';
 
   keepFocus($('#games'), games.length < 2 ? [] : games.map((x) => h('button', {
     class: 'tile', type: 'button', 'aria-current': String(x === g), onfocus: () => select(x), onclick: () => { select(x); focusFirst($('#actions')); },
   }, x.title)));
 
-  const other = seat === null ? null : players[1 - seat];
+  const near = others();
   const buttons = [];
-  if (other?.online) {
-    const waiting = proposal?.by === seat;
-    buttons.push(waiting
-      ? button(`Czekam na: ${other.name}. Anuluj`, cancelProposal)
-      : button(`Zagraj z: ${other.name}`, () => { audio.ui(); conn.send({ t: 'propose', game: g.id }); }, true));
+  if (near.length && !app.lobby.match) {
+    buttons.push(button(near.length === 1 ? `Zagraj z: ${near[0].name}` : 'Zagraj razem', () => {
+      audio.ui();
+      if (isParty(g)) { app.ask = 'net'; render(); } else conn.send({ t: 'propose', game: g.id });
+    }, true));
   }
-  buttons.push(button('Zagraj solo', () => { audio.ui(); app.ask = 'level'; render(); }, !other?.online));
-  if (!isTouch) buttons.push(button('Dwie osoby, jedna klawiatura', () => { audio.ui(); beginPlay({ mode: 'duo', game: g }); }));
+  buttons.push(button('Zagraj solo', () => { audio.ui(); app.ask = 'solo'; render(); }, !buttons.length));
+  if (!isTouch) {
+    buttons.push(button('Dwie osoby, jedna klawiatura', () => {
+      audio.ui();
+      if (isParty(g)) { app.ask = 'duo'; render(); } else beginPlay({ mode: 'duo', game: g });
+    }));
+  }
   if (needsHomeScreen) buttons.push(button('Pełny ekran', () => { app.ask = 'install'; render(); }));
   keepFocus($('#actions'), buttons);
 
@@ -271,31 +312,34 @@ function renderHub() {
 }
 
 function roomContent() {
-  const { players, seat } = app.lobby;
+  const { players, seat, match } = app.lobby;
   if (!app.joined) return [h('p', { class: 'cap' }, 'Łączę z serwerem gry…')];
-  if (seat === null) {
-    return [h('p', {}, 'Oba miejsca są zajęte, więc na razie możesz grać na tym urządzeniu.')];
-  }
-  const alone = players.some((p) => !p);
+  if (seat === null) return [h('p', {}, 'Wszystkie miejsca są zajęte, więc na razie możesz grać na tym urządzeniu.')];
   const url = info.urls[0];
-  const join = !alone ? null : url
-    ? h('div', { class: 'join' },
-      h('img', { src: '/api/qr.svg', alt: `Kod QR z adresem ${url}`, width: 116, height: 116 }),
-      h('p', {}, 'Drugi gracz, w tej samej sieci Wi-Fi, wpisuje w przeglądarce:', h('strong', {}, url)))
-    : h('p', { class: 'join-off' }, 'Ten komputer nie jest w żadnej sieci. Włącz Wi-Fi i uruchom grę ponownie, żeby zagrać na dwóch urządzeniach.');
-  const seatEl = (p, i) => h('div', { class: `seat${p ? '' : ' free'}`, style: `--c:var(--p${i + 1})` },
-    h('span', { class: 'who' }, p ? p.name : 'Wolne miejsce'),
-    p && i === seat && h('button', { class: 'me', type: 'button', onclick: () => { app.ask = 'name'; render(); } }, 'zmień imię'));
-  const wins = players.map((p) => p?.wins ?? 0);
-  return [join, h('div', { class: 'seats' },
-    seatEl(players[0], 0),
-    alone ? h('span') : h('div', {}, h('div', { class: 'tally' }, String(wins[0]), h('i', {}, ':'), String(wins[1])), h('div', { class: 'cap' }, 'wygrane mecze')),
-    seatEl(players[1], 1))];
-}
+  const present = players.map((p, i) => ({ p, i })).filter((x) => x.p);
+  const rename = (i) => i === seat && h('button', { class: 'me', type: 'button', onclick: () => { app.ask = 'name'; render(); } }, 'zmień imię');
+  const out = [];
 
-function cancelProposal() {
-  app.cancelled = true;
-  conn.send({ t: 'cancel' });
+  if (present.length < 2) {
+    out.push(url
+      ? h('div', { class: 'join' },
+        h('img', { src: '/api/qr.svg', alt: `Kod QR z adresem ${url}`, width: 116, height: 116 }),
+        h('p', {}, 'Kolejne osoby, w tej samej sieci Wi-Fi, wpisują w przeglądarce:', h('strong', {}, url)))
+      : h('p', { class: 'join-off' }, 'Ten komputer nie jest w żadnej sieci. Włącz Wi-Fi i uruchom grę ponownie, żeby zagrać na kilku urządzeniach.'));
+  }
+  if (present.length === 2) {
+    const [a, b] = present;
+    const seatEl = ({ p, i }) => h('div', { class: 'seat', style: `--c:var(--p${i + 1})` }, h('span', { class: 'who' }, p.name), rename(i));
+    out.push(h('div', { class: 'seats' }, seatEl(a),
+      h('div', {}, h('div', { class: 'tally' }, String(a.p.wins), h('i', {}, ':'), String(b.p.wins)), h('div', { class: 'cap' }, 'wygrane mecze')),
+      seatEl(b)));
+  } else {
+    out.push(h('div', { class: 'crew' }, ...present.map(({ p, i }) => h('div', { class: 'seat', style: `--c:var(--p${i + 1})` },
+      h('span', { class: 'who' }, p.name), h('span', { class: 'cap' }, `wygrane: ${p.wins}`), rename(i)))));
+  }
+  if (match) out.push(h('p', { class: 'cap left' }, `Trwa mecz: ${match.slots.filter((s) => s.seat !== null).map((s) => s.name).join(', ')}`));
+  else if (present.length > 1 && present.length < MAX_SEATS && url) out.push(h('p', { class: 'cap left' }, 'Kolejna osoba: ', h('strong', {}, url)));
+  return out;
 }
 
 function select(game) {
@@ -308,9 +352,10 @@ function select(game) {
 
 function renderHelp(game, mode) {
   const labels = { left: ['←', 'A'], right: ['→', 'D'], up: ['↑', 'W'], down: ['↓', 'S'], a: ['Enter', 'Spacja'], b: ['Prawy Shift', 'Lewy Shift'] };
-  const row = (who, col) => h('span', {}, who && `${who}: `, ...game.keys.flatMap((k) => [...k.buttons.map((b) => h('kbd', {}, labels[b][col])), ` ${k.label}  `]));
+  const solo = { ...Object.fromEntries(Object.entries(labels).map(([k, v]) => [k, v[0]])), a: 'Spacja', b: 'Shift' };
+  const row = (who, col) => h('span', {}, who && `${who}: `, ...game.keys.flatMap((k) => [...k.buttons.map((b) => h('kbd', {}, col === null ? solo[b] : labels[b][col])), ` ${k.label}  `]));
   $('#help').classList.remove('off');
-  $('#help').replaceChildren(...(mode === 'duo' ? [row('Lewy gracz', 1), row('Prawy gracz', 0)] : [row('', 0)]));
+  $('#help').replaceChildren(...(mode === 'duo' ? [row('Pierwsza osoba', 1), row('Druga osoba', 0)] : [row('', null)]));
 }
 
 // ---------- okna ----------
@@ -325,18 +370,9 @@ function currentDialog() {
     return { title: 'Kto gra?', input: { label: 'Twoje imię', value: store.get('name') ?? '' }, acts: [['Gotowe', saveName]], esc: store.get('name') ? closeAsk : null };
   }
 
-  const inviter = lobby.proposal && lobby.seat !== null && lobby.proposal.by !== lobby.seat ? lobby.players[lobby.proposal.by] : null;
-  if (inviter && p?.mode !== 'net') {
-    const game = games.find((g) => g.id === lobby.proposal.game);
-    if (p) p.session.pause();
-    const refuse = () => conn.send({ t: 'cancel' });
-    return { title: `${inviter.name} chce zagrać`, text: game.title, acts: [['Gramy!', () => conn.send({ t: 'propose', game: game.id })], ['Nie teraz', refuse]], esc: refuse };
-  }
-  if (app.ask === 'level') {
-    const last = Number(store.get('level') ?? 0);
-    const pick = (level) => () => { store.set('level', level); audio.ui(); beginPlay({ mode: 'solo', game: app.selected, level }); };
-    return { title: 'Zagraj solo', text: 'Jak dobry ma być bot?', acts: LEVELS.map((l, i) => [l, pick(i)]), focus: last, plain: true, esc: closeAsk };
-  }
+  const invite = inviteDialog();
+  if (invite) return invite;
+  if (app.ask === 'solo' || app.ask === 'duo' || app.ask === 'net') return botDialog(app.ask);
   if (app.ask === 'install') {
     return {
       title: 'Gra bez paska adresu',
@@ -348,28 +384,80 @@ function currentDialog() {
 
   const { status, winner, score } = p.session.info;
   const who = names();
+  const over = status === 'over' && p.showResult;
+  const result = over && (isParty(p.game)
+    ? { title: `Wygrywa ${who[winner]}!`, table: who.map((name, i) => ({ name, score: score[i], i })).sort((a, b) => (b.i === winner) - (a.i === winner) || b.score - a.score) }
+    : { title: `Wygrywa ${who[winner]}!`, result: score });
+
   if (p.mode === 'net') {
-    const other = lobby.players[1 - p.seat];
-    if (!other?.online) return { title: `${who[1 - p.seat]}: utracone połączenie`, text: 'Mecz poczeka. Ruszy sam, gdy drugi gracz wróci.', acts: [['Wróć do menu', leavePlay]] };
-    if (status === 'over' && p.showResult) {
-      const asked = lobby.match?.rematch ?? [false, false];
-      const again = asked[p.seat] ? [`Czekam na: ${who[1 - p.seat]}`, null] : ['Rewanż', () => conn.send({ t: 'rematch' })];
-      const wins = lobby.players.map((x) => x?.wins ?? 0);
-      const text = asked[1 - p.seat] && !asked[p.seat] ? `${who[1 - p.seat]} chce rewanżu.` : `Wygrane mecze: ${who[0]} ${wins[0]}, ${who[1]} ${wins[1]}`;
-      return { title: `Wygrywa ${who[winner]}!`, result: score, text, acts: [again, ['Wróć do menu', leavePlay]] };
+    const slots = lobby.match?.slots ?? [];
+    const lost = slots.filter((s) => !s.online);
+    if (lost.length) {
+      const acts = [['Wróć do menu', leavePlay]];
+      if (isParty(p.game)) acts.unshift(['Graj dalej z botem', () => conn.send({ t: 'drop' })]);
+      return { title: `${lost.map((s) => s.name).join(', ')}: utracone połączenie`, text: 'Mecz poczeka i ruszy sam, gdy wróci połączenie.', acts };
+    }
+    if (over) {
+      const people = slots.filter((s) => s.seat !== null);
+      const waiting = people.filter((s) => !s.rematch).map((s) => s.name);
+      const mine = slots[p.slot]?.rematch;
+      const asked = people.filter((s) => s.rematch && s.seat !== lobby.seat).map((s) => s.name);
+      const wins = people.map((s) => `${s.name} ${lobby.players[s.seat]?.wins ?? 0}`).join(', ');
+      return {
+        ...result, text: asked.length && !mine ? `Rewanżu chce: ${asked.join(', ')}` : `Wygrane mecze: ${wins}`,
+        acts: [mine ? [`Czekam na: ${waiting.join(', ')}`, null] : ['Rewanż', () => conn.send({ t: 'rematch' })], ['Wróć do menu', leavePlay]],
+      };
     }
     if (status === 'paused') {
       const by = lobby.match?.pausedBy;
-      return pauseDialog(by !== null && by !== undefined && by !== p.seat ? `Pauzę włącza ${who[by]}.` : null);
+      return pauseDialog(by !== null && by !== undefined && by !== lobby.seat ? `Pauzę włącza ${lobby.players[by]?.name}.` : null);
     }
     return null;
   }
-  if (status === 'over' && p.showResult) {
-    const again = () => beginPlay({ mode: p.mode, game: p.game, level: p.level });
-    const change = p.mode === 'solo' && ['Zmień poziom', () => { endPlay(); app.ask = 'level'; render(); }];
-    return { title: p.mode === 'solo' && winner === 1 ? 'Tym razem bot' : `Wygrywa ${who[winner]}!`, result: score, acts: [['Jeszcze raz', again], change, ['Wróć do menu', leavePlay]].filter(Boolean) };
+  if (over) {
+    const again = () => beginPlay({ mode: p.mode, game: p.game, bots: p.bots });
+    const change = p.bots !== null && ['Zmień poziom', () => { endPlay(); app.ask = p.mode; render(); }];
+    const title = !isParty(p.game) && p.mode === 'solo' && winner === 1 ? 'Tym razem bot' : result.title;
+    return { ...result, title, acts: [['Jeszcze raz', again], change, ['Wróć do menu', leavePlay]].filter(Boolean) };
   }
   return status === 'paused' ? pauseDialog(null) : null;
+}
+
+function inviteDialog() {
+  const { proposal, seat, players } = app.lobby;
+  const p = app.play;
+  if (!proposal || seat === null || p?.mode === 'net') return null;
+  const game = games.find((g) => g.id === proposal.game);
+  const nameOf = (s) => players[s]?.name ?? '';
+  if (proposal.by === seat) {
+    const waiting = players.map((x, i) => i).filter((i) => players[i]?.online && i !== seat && !proposal.yes.includes(i) && !proposal.no.includes(i));
+    const cancel = () => { app.cancelled = true; conn.send({ t: 'cancel' }); };
+    const ready = proposal.yes.length ? `Gra: ${proposal.yes.map(nameOf).join(', ')}. ` : '';
+    return {
+      title: game.title, text: `${ready}Czekam na: ${waiting.map(nameOf).join(', ')}`, esc: cancel,
+      acts: [...(proposal.yes.length ? [['Zaczynamy', () => conn.send({ t: 'go' })]] : []), ['Anuluj', cancel]],
+    };
+  }
+  if (proposal.no.includes(seat)) return null;
+  if (proposal.yes.includes(seat)) return { title: game.title, text: 'Zaraz zaczynamy, czekam na pozostałych.', acts: [['Rezygnuję', () => conn.send({ t: 'decline' })]] };
+  if (p) p.session.pause();
+  const refuse = () => conn.send({ t: 'decline' });
+  return { title: `${nameOf(proposal.by)} chce zagrać`, text: game.title, acts: [['Gramy!', () => conn.send({ t: 'accept' })], ['Nie teraz', refuse]], esc: refuse };
+}
+
+/** Wybór poziomu botów. Solo zawsze z botami, pozostałe tryby mogą się bez nich obyć. */
+function botDialog(mode) {
+  const game = app.selected;
+  const party = isParty(game);
+  const run = (bots) => {
+    audio.ui();
+    if (bots !== null) store.set('level', bots);
+    if (mode === 'net') { app.ask = null; conn.send({ t: 'propose', game: game.id, bots }); render(); } else beginPlay({ mode, game, bots });
+  };
+  const levels = (party ? LEVELS_MANY : LEVELS).map((label, i) => [label, () => run(i)]);
+  const last = Number(store.get('level') ?? 0);
+  if (mode === 'solo') return { title: 'Zagraj solo', text: party ? 'Jak dobre mają być boty?' : 'Jak dobry ma być bot?', acts: levels, focus: last, plain: true, esc: closeAsk };
+  return { title: 'Dobrać boty?', text: 'Mogą zająć wolne miejsca w grze.', acts: [['Bez botów', () => run(null)], ...levels], focus: 0, plain: true, esc: closeAsk };
 }
 
 function pauseDialog(text) {
@@ -388,7 +476,7 @@ let dialog = null;
 let dialogKey = '';
 function renderDialog() {
   dialog = currentDialog();
-  const key = dialog ? JSON.stringify([dialog.title, dialog.text, dialog.result, !!dialog.input, dialog.acts.map((a) => [a[0], !a[1]])]) : '';
+  const key = dialog ? JSON.stringify([dialog.title, dialog.text, dialog.result, dialog.table, !!dialog.input, dialog.acts.map((a) => [a[0], !a[1]])]) : '';
   const box = $('#overlay');
   if (key === dialogKey) return;
   const sameTitle = dialog && box.dataset.title === dialog.title;
@@ -413,16 +501,18 @@ function renderDialog() {
   const card = h('form', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title', onsubmit: (e) => { e.preventDefault(); if (dialog.input) dialog.acts[0][1](); } },
     h('h3', { id: 'dlg-title' }, dialog.title),
     dialog.result && h('div', { class: 'result' }, dialog.result.join(' : ')),
+    dialog.table && h('div', { class: 'table' }, ...dialog.table.map((r) => h('div', { style: `--c:var(--p${r.i + 1})` }, h('span', { class: 'who' }, r.name), h('b', {}, String(r.score))))),
     dialog.text && h('p', {}, dialog.text),
     dialog.list && h('ol', {}, ...dialog.list.map((x) => h('li', {}, x))),
     dialog.note && h('p', { class: 'net' }, dialog.note),
     field && h('label', {}, dialog.input.label, field),
-    h('div', { class: 'acts' }, ...acts));
+    h('div', { class: `acts${acts.length > 3 ? ' many' : ''}` }, ...acts));
   box.replaceChildren(card);
   box.dataset.title = dialog.title;
   box.hidden = false;
-  if (field) { field.focus(); field.select(); }
-  else (acts[focused >= 0 ? focused : dialog.focus ?? 0]?.disabled ? acts.find((a) => !a.disabled) : acts[focused >= 0 ? focused : dialog.focus ?? 0])?.focus();
+  if (field) { field.focus(); field.select(); return; }
+  const wanted = acts[focused >= 0 ? focused : dialog.focus ?? 0];
+  (wanted && !wanted.disabled ? wanted : acts.find((a) => !a.disabled))?.focus();
 }
 
 function saveName() {
@@ -489,9 +579,8 @@ function toast(text) {
 
 function render() {
   if (app.play) {
-    const [a, b] = names();
-    $('.side.left .name').textContent = a;
-    $('.side.right .name').textContent = b;
+    app.play.names = names();
+    app.play.names.forEach((name, i) => { $('#hud').children[i].querySelector('.name').textContent = name; });
   } else {
     renderHub();
     stage.dirty = true;
@@ -501,18 +590,46 @@ function render() {
 
 // ---------- serwer ----------
 
-const meter = new LinkMeter((m) => conn.send(m));
+function onLobby(lobby) {
+  const before = app.lobby;
+  const p = app.play;
+  app.lobby = lobby;
+  if (before.seat !== null && p?.mode !== 'net') {
+    lobby.players.forEach((x, i) => {
+      if (i === lobby.seat) return;
+      if (x?.online && !before.players[i]) { toast(`${x.name} dołącza do pokoju`); audio.bell(784, 0); audio.bell(1046, 0.12); }
+      if (!x && before.players[i]) toast(`${before.players[i].name} wychodzi z pokoju`);
+    });
+  }
+  if (before.proposal?.by === before.seat && before.seat !== null && !lobby.proposal && !lobby.match && others().length && !app.cancelled) toast('Nikt nie chce teraz grać');
+  app.cancelled = false;
+  if (p?.mode === 'net' && !inMatch()) endPlay();
+  else render();
+}
+
+const meter = new LinkMeter((m) => (m.t === 'p' ? conn.fast(m) : conn.send(m)));
 const conn = new Connection({
   hello: () => store.get('name') && { token: store.get('token'), name: store.get('name') },
   onStatus: (online) => {
     app.online = online;
-    if (!online) app.joined = false;
-    if (!online) app.lobby = { players: [null, null], proposal: null, match: null, seat: null };
+    if (!online) {
+      app.joined = false;
+      app.lobby = emptyLobby();
+    }
     render();
   },
   onMessage: (msg) => {
     const p = app.play;
     switch (msg.t) {
+      case 's':
+        if (p?.mode === 'net') p.session.receive(msg);
+        break;
+      case 'o':
+        if (p?.mode === 'net' && msg.n === p.session.n) p.session.opponent(msg.p, msg.c);
+        break;
+      case 'p':
+        meter.receive(msg.x);
+        break;
       case 'welcome':
         store.set('token', msg.token);
         app.joined = true;
@@ -521,30 +638,15 @@ const conn = new Connection({
         if (app.stale && p?.mode !== 'solo' && p?.mode !== 'duo') location.reload();
         break;
       case 'lobby': {
-        const before = app.lobby;
         const { t, ...lobby } = msg;
-        app.lobby = lobby;
-        const other = lobby.seat === null ? null : lobby.players[1 - lobby.seat];
-        const had = before.seat === null ? null : before.players[1 - before.seat];
-        if (other?.online && before.seat !== null && !had && p?.mode !== 'net') { toast(`${other.name} dołącza do pokoju`); audio.bell(784, 0); audio.bell(1046, 0.12); }
-        if (had && !other && p?.mode !== 'net') toast(`${had.name} wychodzi z pokoju`);
-        if (before.proposal && !lobby.proposal && !lobby.match && before.proposal.by === before.seat && other && !app.cancelled) toast(`${other.name}: nie teraz`);
-        app.cancelled = false;
-        if (p?.mode === 'net' && !lobby.match) endPlay();
-        else render();
+        onLobby(lobby);
         break;
       }
       case 'start':
-        beginPlay({ mode: 'net', game: games.find((g) => g.id === msg.game), seat: msg.seat, id: msg.id });
+        beginPlay({ mode: 'net', game: games.find((g) => g.id === msg.game), slot: msg.slot, players: msg.players, n: msg.n, id: msg.id });
         break;
-      case 's':
-        if (p?.mode === 'net') p.session.receive(msg);
-        break;
-      case 'o':
-        if (p?.mode === 'net') p.session.opponent(msg.k, msg.b);
-        break;
-      case 'p':
-        meter.receive(msg.x);
+      case 'note':
+        toast(msg.text);
         break;
       case 'stop':
         if (p?.mode === 'net') endPlay();
@@ -569,7 +671,6 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (dialog) dialog.esc?.();
     else if (app.play) pausePlay();
-    else if (app.lobby.proposal?.by === app.lobby.seat && app.lobby.seat !== null) cancelProposal();
   } else if (typing) {
     return;
   } else if (e.code === 'KeyP' && app.play && !dialog) pausePlay();
@@ -595,4 +696,4 @@ document.fonts?.load('900 40px Grandstander').then(() => { stage.dirty = true; }
 requestAnimationFrame(frame);
 
 // Dla testów przeglądarkowych (tools/e2e.js)
-window.__app = Object.assign(app, { input, stage });
+window.__app = Object.assign(app, { input, stage, conn });
