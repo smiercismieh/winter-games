@@ -1,0 +1,12 @@
+{
+  "title": "Łap karpia",
+  "description": "Karp wyskoczył z wanny. Złap go i zanieś albo dorzuć do swojej miski, zanim się wyślizgnie. Skokiem wytrącisz rybę innym. Uwaga na babcię!",
+  "order": 6,
+  "accent": "#7a3f9d",
+  "players": { "min": 2, "max": 4 },
+  "keys": [
+    { "buttons": ["left", "right", "up", "down"], "label": "ruch" },
+    { "buttons": ["a"], "label": "skok, a z karpiem rzut" }
+  ],
+  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] }
+}
