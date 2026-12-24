@@ -15,7 +15,6 @@ const VILLAGE = villageLights(WORLD.w, GROUND);
 const SMOKE = chimneys(WORLD.w, GROUND);
 const GLOW = SKINS.map((s) => rgb(s.base));
 const BULB_GLOW = BULBS.map(rgb);
-const SKIN_FLASH = [[1.3, 0.62, 0.6], [0.55, 1.25, 1.15]];
 const ICE = GROUND + 15; // tu zaczyna się tafla z odbiciami
 
 export function createView({ audio, calm }) {
@@ -28,10 +27,10 @@ export function createView({ audio, calm }) {
     squash: new Spring(320, 15), lean: new Spring(140, 14), hat: new Spring(90, 7),
     blink: 2 + Math.random() * 3, mood: 0, moodT: 0, pvx: 0,
   }));
-  const near = new NearSnow(13);
+  const near = new NearSnow(6);
   const works = new Fireworks();
   const look = new Look({
-    sky: 'dusk', horizon: GROUND - 144, sun: [1086, 146, 27, 1], ambient: [0.62, 0.6, 0.84], bloom: 0.62, threshold: 1, glint: 1.5,
+    sky: 'dusk', horizon: GROUND - 144, sun: [1086, 146, 27, 1], ambient: [0.62, 0.6, 0.84], peak: 0.3, bloom: 0.42, threshold: 1, glint: 0.8,
     mist: [GROUND - 250, GROUND - 30, 0.5, 0.05], mistColor: [0.72, 0.62, 0.9], shadows: [0.012, 0.004, 0.05], highlights: [0.03, 0.008, -0.02], saturation: 1.12, contrast: 1.07, vignette: 0.42,
   });
   let flakes = [];
@@ -76,8 +75,8 @@ export function createView({ audio, calm }) {
         faces[e.k].hat.v += e.nx * 9 + 4;
         ballSquash = 1;
         ballNormal = Math.atan2(e.ny, e.nx);
-        look.flash(e.x, e.y, 210, SKIN_FLASH[e.k], e.air ? 1.5 : 1, 0.28);
-        if (e.air) { look.wave(e.x, e.y, 0.8, 190); look.jolt(0.3); look.punch(0.025, e.x, e.y); }
+        // Odbicie pada co sekundę, więc ma nie błyskać: wystarczą ugięcie, śnieg i dźwięk
+        look.flash(e.x, e.y, 150, GLOW[e.k], 0.22, 0.3);
         fx.burst(9, { x: e.x, y: e.y, angle: ballNormal, spread: 2.4, speed: 260, g: 500, size: 6, life: 0.45, colors: ['#ffffff', SKINS[e.k].light] });
         audio.tone({ freq: (e.k ? 250 : 215) * (e.air ? 1.25 : 1), to: 105, dur: 0.17, type: 'triangle', gain: 0.5, pan });
         audio.noise({ freq: 1500, dur: 0.05, gain: 0.16, pan });
@@ -88,16 +87,14 @@ export function createView({ audio, calm }) {
         break;
       case 'net':
         netWobble = 1;
-        look.flash(NET.x, NET.top, 160, [1.2, 0.7, 0.7], 1, 0.3);
+        look.flash(NET.x, NET.top, 120, [1, 0.7, 0.7], 0.25, 0.3);
         fx.burst(8, { x: e.x, y: NET.top - 8, spread: 2.6, speed: 150, g: 520, size: 5, life: 0.6 });
         audio.bell(523, 0, 0.1, 0.4);
         break;
       case 'ground':
-        look.jolt(0.75);
-        look.wave(e.x, GROUND - 6, 1.3, 330);
-        look.flash(e.x, GROUND - 20, 300, [1, 0.92, 0.8], 1.1, 0.4);
-        fx.burst(26, { x: e.x, y: GROUND - 2, spread: 1.1, speed: 620, g: 1100, size: 7, life: 0.9, colors: ['#ffffff', '#d8e4fb'] });
-        fx.burst(30, { x: e.x, y: GROUND - 4, spread: 2.7, speed: 430, g: 900, size: 10, life: 0.8, colors: ['#ffffff', '#e6edfb', '#cbd8f1'] });
+        look.jolt(0.25);
+        fx.burst(14, { x: e.x, y: GROUND - 2, spread: 1.1, speed: 620, g: 1100, size: 7, life: 0.9, colors: ['#ffffff', '#d8e4fb'] });
+        fx.burst(18, { x: e.x, y: GROUND - 4, spread: 2.7, speed: 430, g: 900, size: 10, life: 0.8, colors: ['#ffffff', '#e6edfb', '#cbd8f1'] });
         audio.noise({ freq: 260, dur: 0.24, gain: 0.5, type: 'lowpass', pan });
         audio.tone({ freq: 130, to: 45, dur: 0.22, gain: 0.5, pan });
         break;
@@ -112,17 +109,17 @@ export function createView({ audio, calm }) {
         setMood(1 - e.k, -1);
         flash = { side: e.k, t: 0 };
         if (e.why === 'touches') note = { text: 'Za dużo odbić!', side: 1 - e.k, t: 0 };
-        look.flash(HOME[e.k], GROUND - 160, 560, GLOW[e.k], 0.9, 1);
-        confetti(e.k, calm ? 8 : 26);
+        look.flash(HOME[e.k], GROUND - 160, 480, GLOW[e.k], 0.25, 1.2);
+        confetti(e.k, calm ? 8 : 16);
         [659, 784].forEach((f, i) => audio.bell(f * (e.k ? 1.122 : 1), 0.08 + i * 0.11, 0.17));
         break;
       }
       case 'win':
         faces[e.k].moodT = 99;
         faces[1 - e.k].moodT = 99;
-        confetti(e.k, calm ? 20 : 130);
+        confetti(e.k, calm ? 20 : 80);
         winner = e.k;
-        works.start(calm ? 3 : 14, SKINS[e.k].confetti, { l: 160, r: WORLD.w - 160, t: 70, b: 300, floor: GROUND - 60 });
+        works.start(calm ? 3 : 7, SKINS[e.k].confetti, { l: 160, r: WORLD.w - 160, t: 70, b: 300, floor: GROUND - 60 });
         // Refren „Jingle Bells” (domena publiczna)
         [[659, 0], [659, 1], [659, 2], [659, 4], [659, 5], [659, 6], [659, 8], [784, 9], [523, 10], [587, 11], [659, 12]]
           .forEach(([f, beat]) => audio.bell(f, 0.45 + beat * 0.17, 0.2, 0.6));
@@ -161,25 +158,27 @@ export function createView({ audio, calm }) {
     trail.push({ x: state.ball.x, y: state.ball.y });
     if (trail.length > 16) trail.shift();
     works.update(dt, (x, y, color) => {
-      look.flash(x, y, 620, rgb(color), 0.9, 0.7);
+      look.flash(x, y, 420, rgb(color), 0.22, 0.9);
       audio.noise({ freq: 260, dur: 0.5, gain: 0.2, type: 'lowpass', pan: (x / WORLD.w) * 2 - 1 });
       audio.noise({ freq: 3800, dur: 0.5, gain: 0.05, delay: 0.12, attack: 0.1 });
     });
-    if (winner !== null) look.follow(state.blobs[winner].x, GROUND - 190, 1.22);
+    if (winner !== null) look.follow(state.blobs[winner].x, GROUND - 190, 1.1);
     if (dt > 0 && !calm) for (const c of SMOKE) if (Math.random() < dt * 2.4) fx.add({ x: c.x, y: c.y, vx: 7 + Math.random() * 9, vy: -17 * c.s, size: (5 + Math.random() * 5) * c.s, life: 3.4, color: 'rgba(226,206,228,.3)' });
   }
+
+  /** Po punkcie girlanda nad zdobywcą raz łagodnie się rozjaśnia, bez mrugania. */
+  const party = (side) => (flash && flash.side === side ? Math.sin((flash.t / 1.4) * Math.PI) : 0);
 
   /** Światła na tę klatkę: girlanda, okna wsi, choinka i sami gracze. */
   function lightUp(state, time) {
     for (let i = 0; i < 9; i++) {
       const p = garlandPoint((i + 0.5) / 9, time);
-      const party = flash && flash.side === (i < 4.5 ? 0 : 1) ? 0.5 + 0.5 * Math.sin(flash.t * 26 + i * 2) : 0;
-      look.light(p.x, p.y + 14, 250 + party * 120, BULB_GLOW[i % 4], 0.5 + party * 0.6);
+      const k = party(i < 4.5 ? 0 : 1);
+      look.light(p.x, p.y + 14, 240 + k * 40, BULB_GLOW[i % 4], 0.42 + k * 0.18);
     }
     VILLAGE.forEach(([x, y, r, k], i) => look.light(x, y, r, [1.3, 0.74, 0.34], 0.62 * k * (calm ? 1 : 0.92 + 0.08 * Math.sin(time * (3 + i) + i * 2))));
     state.blobs.forEach((b, i) => look.light(b.x, b.y - 40, 270, GLOW[i], 0.3));
-    const speed = Math.hypot(state.ball.vx, state.ball.vy);
-    look.light(state.ball.x, state.ball.y, 200 + Math.min(130, speed * 0.08), [1.1, 0.95, 0.8], 0.24 + Math.min(0.34, speed / 4200));
+    look.light(state.ball.x, state.ball.y, 190, [1, 0.92, 0.8], 0.2);
   }
 
   function draw(ctx, state, { dt, time, cam, hub, ui }) {
@@ -241,11 +240,10 @@ export function createView({ audio, calm }) {
     for (let i = 0; i < count; i++) {
       const p = garlandPoint((i + 0.5) / count, time);
       const c = i % BULBS.length;
-      const side = i < count / 2 ? 0 : 1;
-      const party = flash && flash.side === side ? 0.5 + 0.5 * Math.sin(flash.t * 26 + i * 1.6) : 0;
+      const k = party(i < count / 2 ? 0 : 1);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.min(1, 0.4 + 0.15 * Math.sin(time * 1.7 + i * 2.1) + party * 0.5);
-      const r = 30 + party * 26;
+      ctx.globalAlpha = Math.min(1, 0.4 + 0.08 * Math.sin(time * 1.1 + i * 2.1) + k * 0.25);
+      const r = 28 + k * 8;
       ctx.drawImage(glows[c], p.x - r, p.y + 9 - r, r * 2, r * 2);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
@@ -557,8 +555,7 @@ export function createView({ audio, calm }) {
 
     if (speed > 500) {
       const heat = Math.min(1, (speed - 500) / 900);
-      ribbon(ctx, trail, BALL_R, [['#7f6bff', 0.95, 0.1 + heat * 0.12], ['#ff8a5c', 0.7, 0.12 + heat * 0.24], ['#fff0c4', 0.34, 0.16 + heat * 0.36]]);
-      if (heat > 0.5 && !calm && Math.random() < heat * 0.6) fx.add({ x: ball.x + (Math.random() - 0.5) * 50, y: ball.y + (Math.random() - 0.5) * 50, vx: -ball.vx * 0.08, vy: -ball.vy * 0.08, g: 260, size: 4.5, life: 0.5, color: ['#ffd27a', '#ff9a5c', '#ffffff'][(Math.random() * 3) | 0] });
+      ribbon(ctx, trail, BALL_R, [['#a99bff', 0.8, 0.07 + heat * 0.07], ['#fff0dc', 0.4, 0.07 + heat * 0.1]]);
     }
 
     ctx.save();

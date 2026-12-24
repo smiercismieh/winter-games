@@ -9,6 +9,24 @@ Zestaw przeglądarkowych minigier do grania w jednej sieci lokalnej, przede wszy
 - **Inspiracja, nie kopia.** Można mocno czerpać z klasyków, ale nazwa, grafika, dźwięk i kod są własne.
 - **Nie psuj poprzednich gier.** Zmiany w `shared/`, `server/` i `public/core/` wymagają przejścia testów wszystkich gier.
 
+## Oceny po graniu
+
+Zanim wymyślisz albo zaczniesz kolejną grę, przeczytaj tę tabelę. Po każdym graniu dopisz do niej, co powiedział użytkownik.
+
+| Gra | Ocena użytkownika | Data |
+| --- | --- | --- |
+| Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone) | 24.12.2026 |
+| Łap karpia | Śmieszny, ale na raz | 24.12.2026 |
+| Bombki, Kraksa, Śnieżna bitwa, Kulig | Nie przypadły do gustu, powodu nie podał | 24.12.2026 |
+
+Co z tego wynika:
+
+- **Nie rób wariantów gier, które nie przypadły do gustu:** bombki na planszy z kratek, spychanie się z areny, pojedynek na rzuty zza osłony, wyścig zaprzęgów. Nie rozbudowuj ich bez prośby.
+- **Żart to za mało.** Karp bawi raz, więc pomysł musi mieć powód, żeby zagrać dziesiąty mecz.
+- **Efekty nie zastąpią gry.** Zasady oświetlenia i błysków są w sekcji „Styl”.
+- Przypuszczenie agenta, niepotwierdzone: Siatkogluty wygrały prostotą (dwa ruchy, jedna piłka, wszystko zależy od wyczucia), a pozostałe gry mają więcej zasad niż finezji w sterowaniu.
+- Pięć gier powstało, zanim użytkownik zagrał w którąkolwiek z nich. Następną oddaj do zagrania i poczekaj na ocenę, zanim zaczniesz kolejną.
+
 ## Wymagania dla każdej gry
 
 1. **Trzy tryby:** we dwoje po LAN, solo z botem (łatwy, średni, trudny) i dwie osoby na jednej klawiaturze. HUB daje je za darmo, jeśli gra spełnia kontrakt.
@@ -91,6 +109,7 @@ Każda gra ma inną porę i miejsce: Siatkogluty to zmierzch na wsi, Bombki nocn
 - Napisy, imiona i dymki rysuj na `frame.ui`, a nie na płótnie gry, inaczej dostaną światło i ziarno.
 - `cam.film` mówi, czy etap działa. Bez WebGL2 gra ma sama namalować niebo i nadal być czytelna. Z filmem jasne powierzchnie (śnieg, lód) maluj o ton ciemniej, bo światła je rozjaśnią. `peak` ogranicza prześwietlenia; obejrzyj wybuchy i zderzenia, nie tylko spokojne kadry.
 - Mocne efekty mają szanować `calm`.
+- **Obraz nie może męczyć oczu.** Piękna ma być scena, a nie błyski. To, co dzieje się co chwilę (odbicie, krok, zwykłe trafienie), nie dostaje `wave`, `jolt` ani `punch`, a `flash` najwyżej ok. 0,25. Mocniejszy akcent zostaw na punkt i koniec meczu, i też bez białych plam. Nic nie mruga szybciej niż raz na sekundę. Wzór: `games/siatkogluty/client.js`.
 
 **Pomocnicze** z `core/fx.js`: cząsteczki (kształt `puff` to miękki obłok), sprężyny, `glowSprite`, `Sprites` na obrazki rysowane raz, `Snowfall` i `NearSnow` (płatki przy obiektywie), `Fireworks`, `ribbon` (smuga za ruchem), `bigText` (duże napisy z wyskakujących liter: rundy, zwycięzcy, punkty). `core/audio.js` daje ton, szum i dzwonek.
 
@@ -116,7 +135,7 @@ Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie o
 
 ## Pomysły na kolejne gry
 
-Luźne propozycje, użytkownik może wybrać cokolwiek innego:
+Luźne propozycje agenta, jeszcze nieocenione. Najpierw porównaj je z sekcją „Oceny po graniu”; użytkownik może wybrać cokolwiek innego:
 
 - **Prezenty z komina**: łapanie spadających paczek i podkładanie rózg przeciwnikowi
 - **Lodowe bandy**: hokej jeden na jednego z odbiciami od band

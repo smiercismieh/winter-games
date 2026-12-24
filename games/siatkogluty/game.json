@@ -8,5 +8,5 @@
     { "buttons": ["up"], "label": "skok (przytrzymaj, by skoczyć wyżej)" }
   ],
   "touch": { "pad": ["left", "right"], "buttons": ["up"] },
-  "poster": { "seed": 4, "at": 12, "w": 860 }
+  "poster": { "seed": 4, "at": 13, "w": 860 }
 }
