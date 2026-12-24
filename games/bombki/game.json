@@ -1,0 +1,12 @@
+{
+  "title": "Bombki",
+  "description": "Zostaw bombkę i uciekaj, zanim pęknie. Rozbijaj prezenty, zbieraj ulepszenia i zostań ostatnim piernikiem na planszy. Gra do trzech wygranych rund.",
+  "order": 2,
+  "accent": "#b3401f",
+  "players": { "min": 2, "max": 4 },
+  "keys": [
+    { "buttons": ["left", "right", "up", "down"], "label": "ruch" },
+    { "buttons": ["a"], "label": "bombka" }
+  ],
+  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] }
+}

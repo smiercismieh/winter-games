@@ -1,0 +1,12 @@
+{
+  "title": "Kraksa",
+  "description": "Zepchnij pozostałe pingwiny z kry. Przytrzymaj przycisk, żeby nabrać rozpędu, i puść. Ryby dodają wagi, a kra pęka i maleje.",
+  "order": 3,
+  "accent": "#1c6fa8",
+  "players": { "min": 2, "max": 4 },
+  "keys": [
+    { "buttons": ["left", "right", "up", "down"], "label": "ruch" },
+    { "buttons": ["a"], "label": "przytrzymaj i puść: ślizg" }
+  ],
+  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] }
+}

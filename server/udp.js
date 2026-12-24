@@ -9,8 +9,8 @@ let lib = null;
 try {
   const mod = await import('node-datachannel');
   lib = mod.default ?? mod;
-  lib.initLogger?.('Fatal');
 } catch {
+  lib = null;
   console.log('  (szybki kanał UDP niedostępny, gra użyje WebSocket)');
 }
 

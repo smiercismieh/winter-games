@@ -1,0 +1,13 @@
+{
+  "title": "Śnieżna bitwa",
+  "description": "Kucnij za murkiem, żeby ulepić śnieżki, wstań i rzucaj. Dłuższe przytrzymanie to dalszy rzut. Wygrywa, kto pierwszy trafi 12 razy.",
+  "order": 4,
+  "accent": "#2b6cb8",
+  "keys": [
+    { "buttons": ["left", "right"], "label": "ruch" },
+    { "buttons": ["up"], "label": "skok" },
+    { "buttons": ["down"], "label": "kucnij i lep" },
+    { "buttons": ["a"], "label": "przytrzymaj i puść: rzut" }
+  ],
+  "touch": { "pad": ["left", "down", "right"], "buttons": ["up", "a"] }
+}

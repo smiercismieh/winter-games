@@ -96,10 +96,83 @@ export function glowSprite(color, size = 64) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
+  g.fillStyle = color;
+  g.fillRect(0, 0, size, size);
+  // Wygaszamy samą przezroczystość, inaczej na jasnym tle robi się szara obwódka
   const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, color);
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  for (const [at, alpha] of [[0, 1], [0.35, 0.55], [0.7, 0.14], [1, 0]]) grad.addColorStop(at, `rgba(0,0,0,${alpha})`);
+  g.globalCompositeOperation = 'destination-in';
   g.fillStyle = grad;
   g.fillRect(0, 0, size, size);
   return c;
+}
+
+/** Obrazki rysowane raz, w rozdzielczości ekranu. paint(g) rysuje w jednostkach świata wokół punktu (0, 0). */
+export class Sprites {
+  constructor() {
+    this.px = 1;
+    this.items = new Map();
+  }
+
+  /** Wołać w resize(cam). */
+  reset(px) {
+    this.px = Math.max(0.5, px);
+    this.items.clear();
+  }
+
+  /** box: [lewo, góra, prawo, dół] w jednostkach świata. */
+  draw(ctx, key, box, paint, x, y, scale = 1) {
+    let c = this.items.get(key);
+    const [l, t, r, b] = box;
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = Math.max(1, Math.ceil((r - l) * this.px));
+      c.height = Math.max(1, Math.ceil((b - t) * this.px));
+      const g = c.getContext('2d');
+      g.setTransform(this.px, 0, 0, this.px, -l * this.px, -t * this.px);
+      paint(g);
+      this.items.set(key, c);
+    }
+    ctx.drawImage(c, x + l * scale, y + t * scale, (r - l) * scale, (b - t) * scale);
+  }
+}
+
+/** Padający śnieg na całym kadrze. */
+export class Snowfall {
+  constructor(density = 1, color = '#fff') {
+    this.density = density;
+    this.color = color;
+    this.flakes = [];
+  }
+
+  resize(cam) {
+    const area = (cam.right - cam.left) * (cam.bottom - cam.top);
+    this.flakes = Array.from({ length: Math.min(170, Math.round((area / 9000) * this.density)) }, () => ({
+      x: cam.left + Math.random() * (cam.right - cam.left), y: cam.top + Math.random() * (cam.bottom - cam.top),
+      z: 0.35 + Math.random() ** 2 * 0.9, s: Math.random() * 6.283,
+    }));
+  }
+
+  draw(ctx, cam, dt, time, wind = 0) {
+    ctx.fillStyle = this.color;
+    const w = cam.right - cam.left;
+    for (const f of this.flakes) {
+      f.y += (30 + f.z * 58) * dt;
+      f.x += (Math.sin(time * 0.8 + f.s) * 16 + wind) * f.z * dt;
+      if (f.y > cam.bottom + 8) { f.y = cam.top - 8; f.x = cam.left + Math.random() * w; }
+      if (f.x > cam.right + 8) f.x -= w + 16;
+      if (f.x < cam.left - 8) f.x += w + 16;
+      ctx.globalAlpha = 0.35 + f.z * 0.45;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, 1.2 + f.z * 2.4, 0, 6.283);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** Zaokrąglony prostokąt jako ścieżka. */
+export function rounded(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
 }

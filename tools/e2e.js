@@ -173,6 +173,14 @@ try {
   await a.waitForSelector('#overlay .btn');
   await a.waitForTimeout(300);
   await shot(a, '11-rozlaczony');
+  if (many) {
+    // W większej grze miejsce może przejąć bot, a mecz toczy się dalej
+    await a.keyboard.press('Enter');
+    await status(a, 'playing');
+    await a.keyboard.press('Escape');
+    await a.waitForSelector('#overlay .btn');
+    await a.evaluate(() => [...document.querySelectorAll('#overlay .btn')].at(-1).focus());
+  }
   await a.keyboard.press('Enter');
   await a.waitForSelector('#hub:not([hidden])');
   log('rozłączenie drugiego gracza');
@@ -194,6 +202,7 @@ try {
   assert.equal(await d.evaluate(() => window.__app.play.mode), 'net');
   await d.context().close();
   await a.waitForSelector('#overlay .btn');
+  await a.evaluate(() => [...document.querySelectorAll('#overlay .btn')].at(-1).focus());
   await a.keyboard.press('Enter');
   await a.waitForSelector('#hub:not([hidden])');
   log('zaproszenie w trakcie gry solo');
@@ -234,6 +243,8 @@ try {
   console.log(`\nWszystko działa. Zrzuty: ${out}`);
 } catch (e) {
   console.error('\nBŁĄD', e, errors);
+  // Ostatni widok każdego okna, żeby było widać, na czym stanęło
+  for (const [i, page] of browser.contexts().flatMap((x) => x.pages()).entries()) await shot(page, `blad-${i + 1}`).catch(() => {});
   process.exitCode = 1;
 } finally {
   await browser.close();
