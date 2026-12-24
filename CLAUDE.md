@@ -17,14 +17,15 @@ Zanim wymyślisz albo zaczniesz kolejną grę, przeczytaj tę tabelę. Po każdy
 | --- | --- | --- |
 | Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone) | 24.12.2026 |
 | Łap karpia | Śmieszny, ale na raz | 24.12.2026 |
-| Bombki, Kraksa, Śnieżna bitwa, Kulig | Nie przypadły do gustu, powodu nie podał | 24.12.2026 |
+| Łyżwy | Jeszcze bez oceny | |
+| Bombki, Kraksa, Śnieżna bitwa, Kulig | Nie przypadły do gustu: „za dużo zasad, wolę prostotę jak w siatkówce” | 24.12.2026 |
 
 Co z tego wynika:
 
+- **Prostota jak w siatkówce to warunek numer jeden.** Całą grę da się wyjaśnić jednym zdaniem. Sterowanie to ruch i najwyżej jeden przycisk. Na planszy jest jedna rzecz, o którą chodzi. Bez ulepszeń, zbierania, ładowania, amunicji i wyjątków od zasad. Głębia ma się brać z wyczucia i fizyki, a nie z kolejnych reguł. Gdy gra wydaje się za uboga, popraw czucie ruchu, zamiast dokładać zasadę.
 - **Nie rób wariantów gier, które nie przypadły do gustu:** bombki na planszy z kratek, spychanie się z areny, pojedynek na rzuty zza osłony, wyścig zaprzęgów. Nie rozbudowuj ich bez prośby.
 - **Żart to za mało.** Karp bawi raz, więc pomysł musi mieć powód, żeby zagrać dziesiąty mecz.
 - **Efekty nie zastąpią gry.** Zasady oświetlenia i błysków są w sekcji „Styl”.
-- Przypuszczenie agenta, niepotwierdzone: Siatkogluty wygrały prostotą (dwa ruchy, jedna piłka, wszystko zależy od wyczucia), a pozostałe gry mają więcej zasad niż finezji w sterowaniu.
 - Pięć gier powstało, zanim użytkownik zagrał w którąkolwiek z nich. Następną oddaj do zagrania i poczekaj na ocenę, zanim zaczniesz kolejną.
 
 ## Wymagania dla każdej gry
@@ -39,7 +40,7 @@ Co z tego wynika:
 
 ## Ile osób
 
-Przy każdej nowej grze rozważ, czy tytuł zyska na więcej niż dwóch graczach, i napisz użytkownikowi w jednym zdaniu, co wybrałeś i dlaczego. Siatkogluty i Śnieżna bitwa są na dwie osoby, Bombki, Kraksa, Kulig i Łap karpia na 2-4. Gra dla większej grupy musi nadal być dobra we dwoje.
+Przy każdej nowej grze rozważ, czy tytuł zyska na więcej niż dwóch graczach, i napisz użytkownikowi w jednym zdaniu, co wybrałeś i dlaczego. Siatkogluty i Śnieżna bitwa są na dwie osoby, Łyżwy, Bombki, Kraksa, Kulig i Łap karpia na 2-4. Gra dla większej grupy musi nadal być dobra we dwoje.
 
 - Liczbę osób ustawia pole `players: { "min": 2, "max": 4 }` w `game.json` (domyślnie dwie, najwyżej cztery). HUB, zaproszenia, wynik i boty na wolnych miejscach działają wtedy same.
 - `create(seed, liczbaGraczy)` musi działać dla każdej dozwolonej liczby. `score`, wejścia i początek `tracked` mają długość równą liczbie graczy.
@@ -83,7 +84,7 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 
 ### Zasady, od których zależy gra po sieci
 
-- Stan jest mały: do 4000 znaków JSON (pilnuje test), najlepiej poniżej 1200, żeby zmieścił się w jednym pakiecie. Planszę trzymaj jako napis (wzór: `games/bombki/sim.js`).
+- Stan jest mały: do 4000 znaków JSON (pilnuje test), najlepiej poniżej 1200, żeby zmieścił się w jednym pakiecie. Planszę trzymaj jako napis (wzór: `games/bombki/sim.js`), długą linię też (ślady w `games/lyzwy/sim.js`: dwa znaki na odcinek).
 - Stan to zwykły JSON: bez klas, `Map`, `undefined`, `NaN`.
 - W `sim.js` nie ma `Math.random`, `Date` ani zmiennych modułu. Losowość tylko z ziarna trzymanego w stanie.
 - Serwer liczy prawdę. Przeglądarka przewiduje i po każdej migawce odtwarza ostatnie ticki, więc `step` musi być tani (poniżej 0,1 ms).
@@ -100,7 +101,7 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 
 Poprzeczka jest wysoko: użytkownik chce polotu i finezji, więc każda gra ma wyglądać jak kadr z filmu, a nie jak schemat. Font Grandstander, zmienne kolorów w `public/app.css`. Wspólna kreska: miękkie gradienty, ciemny kontur postaci, ciepłe światła, śnieg.
 
-Każda gra ma inną porę i miejsce: Siatkogluty to zmierzch na wsi, Bombki nocne podwórko z latarniami, Kraksa noc polarna z zorzą, Śnieżna bitwa słoneczny dzień w górach, Kulig cztery pory na czterech trasach, Łap karpia wieczór w kuchni przy ogniu. HUB pokazuje na żywo scenę wybranej gry.
+Każda gra ma inną porę i miejsce: Siatkogluty to zmierzch na wsi, Łyżwy leśny staw nocą z lotu ptaka, Bombki nocne podwórko z latarniami, Kraksa noc polarna z zorzą, Śnieżna bitwa słoneczny dzień w górach, Kulig cztery pory na czterech trasach, Łap karpia wieczór w kuchni przy ogniu. HUB pokazuje na żywo scenę wybranej gry.
 
 **Etap filmowy** (`core/cinema.js`). Gra rysuje na zwykłym płótnie, a karta graficzna dokłada niebo, światła, odbicia, poświatę, fale uderzeniowe, ruch kamery i kolory.
 
@@ -137,7 +138,6 @@ Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie o
 
 Luźne propozycje agenta, jeszcze nieocenione. Najpierw porównaj je z sekcją „Oceny po graniu”; użytkownik może wybrać cokolwiek innego:
 
-- **Prezenty z komina**: łapanie spadających paczek i podkładanie rózg przeciwnikowi
-- **Lodowe bandy**: hokej jeden na jednego z odbiciami od band
-- **Pasterka**: skradanie się przez ciemny kościół z jedną świecą na osobę (2-4 osoby)
-- **Pierogi na czas**: wspólna kuchnia, zamówienia ciotek i podkradanie składników (2-4 osoby)
+- **Lodowe bandy** (2 osoby): jeden krążek, dwie bramki, odbicia od band. Sterowanie to tylko ruch.
+
+Odrzucone przez agenta, bo mają za dużo zasad: Prezenty z komina, Pasterka, Pierogi na czas.

@@ -19,6 +19,7 @@ Gra otworzy się w przeglądarce. Kolejne osoby wpisują adres widoczny w menu (
 | Gra | Osoby | O co chodzi |
 | --- | --- | --- |
 | **Siatkogluty** | 2 | Siatkówka dla dwóch glutów. Trzy odbicia, gra do 11 z przewagą dwóch. |
+| **Łyżwy** | 2-4 | Krasnale jeżdżą bez przerwy po leśnym stawie i zostawiają ślady. Kto wjedzie w ślad albo w zaspę, odpada, a ostatni na lodzie bierze rundę. We dwoje gra się do pięciu rund, w większej grupie do czterech. |
 | **Bombki** | 2-4 | Pierniki podkładają bombki, rozbijają prezenty i zbierają ulepszenia. Ostatni na planszy wygrywa rundę. We dwoje gra się do trzech rund, w większej grupie do dwóch. |
 | **Kraksa** | 2-4 | Pingwiny spychają się z kry, która pęka i maleje. Zjedzona ryba dodaje wagi. |
 | **Śnieżna bitwa** | 2 | Lepienie śnieżek za murkiem i rzuty po łuku. Mikołaj zrzuca z sań prezenty i bryły śniegu. Gra do 12 trafień. |
@@ -35,7 +36,7 @@ W każdą można grać po sieci, solo z botami (łatwe, średnie, trudne) albo w
 | Ruch | strzałki lub W A S D | W A S D | strzałki |
 | Główna akcja | spacja lub Enter | spacja | Enter |
 
-Główna akcja to bombka w Bombkach, marchewka albo kula w Kuligu, skok i rzut karpiem w Łap karpia, a w Kraksie i Śnieżnej bitwie przytrzymanie ładuje ślizg albo rzut. W Śnieżnej bitwie strzałka w górę to skok, a w dół kucanie i lepienie. W Siatkoglutach skacze zarówno strzałka w górę, jak i główna akcja.
+Główna akcja to bombka w Bombkach, marchewka albo kula w Kuligu, skok i rzut karpiem w Łap karpia, a w Kraksie i Śnieżnej bitwie przytrzymanie ładuje ślizg albo rzut. W Śnieżnej bitwie strzałka w górę to skok, a w dół kucanie i lepienie. W Siatkoglutach skacze zarówno strzałka w górę, jak i główna akcja. W Łyżwach wystarczą dwa klawisze: lewo i prawo skręcają krasnala względem kierunku jazdy.
 
 W menu: strzałki i Enter. `Esc` lub `P` to pauza, `M` dźwięk, `F` pełny ekran, `I` opóźnienie i płynność.
 
