@@ -1,7 +1,8 @@
 // Łap karpia: rysowanie i dźwięk. Kuchnię maluje scene.js.
-import { Particles, Spring, Sprites, glowSprite, rounded } from '/core/fx.js';
+import { Look } from '/core/cinema.js';
+import { Particles, Snowfall, Spring, Sprites, bigText, glowSprite, rgb, ribbon, rounded } from '/core/fx.js';
 import { PLAYER_COLORS } from '/shared/constants.js';
-import { LAMPS, POTS, WINDOW, paintCurtains, paintKitchen, paintTub } from './scene.js';
+import { FIRE, GARLAND, LAMPS, LANES, POTS, TREE, WINDOW, paintCurtains, paintKitchen, paintTub } from './scene.js';
 import { DISH, GRAN, POUNCE, TUB, WORLD, dishes, target } from './sim.js';
 
 const TAU = Math.PI * 2;
@@ -10,6 +11,10 @@ const LIGHT = ['#ff9aa8', '#8ff0e2', '#ffd98a', '#c3b0ff'];
 /** Futro: podstawa, cień, pyszczek. */
 const FUR = [['#f3a552', '#cf7a2c', '#fff0da'], ['#a3abc0', '#737c96', '#f2f4fa'], ['#4a4658', '#2d2a3a', '#ffffff'], ['#f7e8d2', '#d8bd9c', '#ffffff']];
 const INK = '#3a2030';
+const GLOW = PLAYER_COLORS.map(rgb);
+const WARM = [1.3, 0.8, 0.42];
+const BULBS = ['#ffc84a', '#ff5a66', '#5ad1ff', '#6fe39a'];
+const BULB_GLOW = BULBS.map(rgb);
 
 export function createView({ audio, calm }) {
   const back = document.createElement('canvas');
@@ -21,13 +26,21 @@ export function createView({ audio, calm }) {
   const plates = PLAYER_COLORS.map(() => new Spring(220, 9));
   let rings = [];
   let pops = []; // „+1” nad miską
-  let shake = 0;
+  const look = new Look({
+    ambient: [0.5, 0.35, 0.5], peak: 0.26, bloom: 0.75, threshold: 0.92, mist: [-900, -500, 0.12, 0.03], mistColor: [1, 0.72, 0.5],
+    beam: [TUB.x, -260, 0.1, 620], beamColor: [1, 0.72, 0.4], shadows: [0.03, 0, 0.045], highlights: [0.035, 0.012, -0.012], saturation: 1.06, contrast: 1.1, vignette: 0.42,
+  });
+  const dust = new Snowfall(0.22, '#ffdca6');
+  const lamp = BULBS.map((c) => glowSprite(c, 64));
+  const trails = [[], []];
+  let champion = null;
   let banner = null;
   let names = [];
   let granStep = 0;
 
   const pan = (x) => (x / WORLD.w) * 2 - 1;
-  const say = (text, color, life = 1.7) => { banner = { text, color, age: 0, life }; };
+  const say = (text, [color, light], life = 1.8) => { banner = { text, color, light, age: 0, life }; };
+  const tone = (i) => [PLAYER_COLORS[i], LIGHT[i]];
   const meow = (x, high = 1, gain = 0.13) => {
     audio.tone({ freq: 430 * high, to: 760 * high, dur: 0.12, type: 'triangle', gain, pan: pan(x), attack: 0.02 });
     audio.tone({ freq: 760 * high, to: 380 * high, dur: 0.22, type: 'triangle', gain, delay: 0.11, pan: pan(x) });
@@ -44,15 +57,18 @@ export function createView({ audio, calm }) {
     g.setTransform(cam.px, 0, 0, cam.px, cam.x, cam.y);
     paintKitchen(g, cam);
     sprites.reset(cam.px);
+    dust.resize(cam);
   }
 
   function event(e) {
     switch (e.type) {
       case 'leap':
         splash(TUB.x, TUB.y - 30, 1);
+        look.wave(TUB.x, TUB.y - 30, 0.8, 200);
+        look.flash(TUB.x, TUB.y - 40, 300, e.gold ? [1.5, 1.1, 0.3] : [0.5, 1, 1.4], 0.7, 0.5);
         audio.noise({ freq: 1300, dur: 0.35, gain: 0.24, type: 'lowpass' });
         audio.tone({ freq: 300, to: 900, dur: 0.22, type: 'triangle', gain: 0.16 });
-        if (e.gold) { say('Złoty karp za 2 punkty!', '#a86400'); [1046, 1318, 1568].forEach((f, i) => audio.bell(f, 0.1 + i * 0.07, 0.09, 0.5)); }
+        if (e.gold) { say('Złoty karp za 2 punkty!', ['#ffb928', '#fff3c0'], 2.2); [1046, 1318, 1568].forEach((f, i) => audio.bell(f, 0.1 + i * 0.07, 0.09, 0.5)); }
         break;
       case 'flop':
       case 'plop':
@@ -81,14 +97,17 @@ export function createView({ audio, calm }) {
         audio.noise({ freq: 1100, dur: 0.14, gain: 0.11, attack: 0.02, pan: pan(e.x) });
         break;
       case 'bonk':
-        shake = calm ? 0 : Math.max(shake, e.fish ? 0.7 : 0.4);
+        look.jolt(e.fish ? 0.7 : 0.45);
+        look.wave(e.x, e.y - 30, 0.9, 160);
+        look.flash(e.x, e.y - 30, 200, [1.3, 1.1, 0.7], 0.8, 0.3);
         cats[e.k].squash.v += 9;
         fx.burst(13, { x: e.x, y: e.y - 34, spread: TAU, speed: 240, drag: 2, size: 7, life: 0.5, colors: ['#ffffff', '#ffe28a', LIGHT[e.k]] });
         audio.tone({ freq: 190, to: 90, dur: 0.16, type: 'triangle', gain: 0.32, pan: pan(e.x) });
         meow(e.x, 1.5 + e.k * 0.1, 0.09);
         break;
       case 'warn':
-        say('Babcia idzie!', '#6d2f8f', 1.5);
+        say('Babcia idzie!', ['#c77dff', '#f3dcff'], 1.6);
+        look.jolt(0.35);
         for (let i = 0; i < 4; i++) audio.noise({ freq: 420, dur: 0.07, gain: 0.2, type: 'lowpass', delay: i * 0.26, pan: -e.k * 0.8 });
         [196, 185, 174].forEach((f, i) => audio.tone({ freq: f, to: f * 0.92, dur: 0.16, type: 'square', gain: 0.05, delay: 0.1 + i * 0.2 }));
         break;
@@ -96,12 +115,16 @@ export function createView({ audio, calm }) {
         plates[e.k].v += 9;
         cats[e.k].joy = 1.6;
         splash(e.x, e.y - 8, 0.8);
-        pops.push({ x: e.x, y: e.y - 40, age: 0, text: `+${e.worth}`, color: SHADE[e.k] });
-        if (e.from >= 0 && e.from !== e.k && names[e.k]) say(`Prezent dla: ${names[e.k]}`, SHADE[e.k], 1.4);
+        look.wave(e.x, e.y, 1, 230);
+        look.punch(0.025, e.x, e.y);
+        look.flash(e.x, e.y - 10, 340, GLOW[e.k].map((v) => v * 1.2 + 0.2), 1, 0.7);
+        pops.push({ x: e.x, y: e.y - 40, age: 0, text: `+${e.worth}`, color: PLAYER_COLORS[e.k], light: LIGHT[e.k] });
+        if (e.from >= 0 && e.from !== e.k && names[e.k]) say(`Prezent dla: ${names[e.k]}`, tone(e.k), 1.5);
         audio.noise({ freq: 900, dur: 0.25, gain: 0.2, type: 'lowpass', pan: pan(e.x) });
         [659, 880].forEach((f, i) => audio.bell(f, i * 0.09, 0.13, 0.6));
         break;
       case 'win':
+        champion = e.k;
         cats[e.k].joy = 60;
         [523, 659, 784, 1046, 1318].forEach((f, i) => audio.bell(f, 0.3 + i * 0.12, 0.15, 1));
         for (let i = 0; i < 5; i++) fx.burst(24, { x: 230 + i * 225, y: 790, angle: -Math.PI / 2, spread: 0.9, speed: 980, g: 760, drag: 0.6, size: 13, life: 2.4, shape: 'paper', colors: [PLAYER_COLORS[e.k], LIGHT[e.k], '#ffd257', '#ffffff'] });
@@ -111,17 +134,19 @@ export function createView({ audio, calm }) {
   }
 
   function draw(ctx, s, frame) {
-    const { dt, time } = frame;
+    const { dt, time, cam, ui } = frame;
     names = frame.names;
+    if (champion !== null) {
+      look.follow(s.players[champion].x, s.players[champion].y - 40, 1.4);
+      if (dt > 0 && !calm) for (let i = 0; i < 2; i++) fx.add({ x: cam.left + Math.random() * (cam.right - cam.left), y: cam.top - 10, vx: (Math.random() - 0.5) * 60, vy: 120 + Math.random() * 90, r: Math.random() * 6, vr: (Math.random() - 0.5) * 9, size: 13, life: 4.5, shape: 'paper', color: [...tone(champion), '#ffd257', '#ffffff'][(Math.random() * 4) | 0] });
+    }
+    lightUp(s, time);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(back, 0, 0);
     ctx.restore();
     drawWallLife(ctx, dt, time);
-    shake = Math.max(0, shake - dt * 3);
-    ctx.save();
-    if (shake > 0) ctx.translate(Math.sin(time * 67) * 6 * shake * shake, Math.cos(time * 59) * 5 * shake * shake);
-
+    drawReflections(ctx, s);
     for (const q of s.puddles) drawPuddle(ctx, q, time);
     if (s.gran.t > 0 && s.gran.t < GRAN.warn) drawLane(ctx, s.gran, time);
     rings = rings.filter((r) => (r.age += dt) < 0.7);
@@ -141,21 +166,55 @@ export function createView({ audio, calm }) {
       { y: TUB.y + 34, paint: () => drawTub(ctx, s, time) },
       ...home.map((d, i) => ({ y: d.y + 10, paint: () => drawDish(ctx, d, i, s.score[i], dt, frame) })),
       ...s.players.map((p, i) => ({ y: p.y, paint: () => drawCat(ctx, s, p, i, dt, time, frame) })),
-      ...s.carps.filter((c) => c.w === 0).map((c) => ({ y: c.h >= 0 ? s.players[c.h].y + 0.5 : c.y, paint: () => drawCarp(ctx, c, dt, time) })),
+      ...s.carps.filter((c) => c.w === 0).map((c) => ({ y: c.h >= 0 ? s.players[c.h].y + 0.5 : c.y, paint: () => drawCarp(ctx, s, c, dt, time) })),
     ];
     if (s.gran.t === 0) things.push({ y: s.gran.y + 6, paint: () => drawGran(ctx, s.gran, dt, time) });
     things.sort((a, b) => a.y - b.y);
     for (const t of things) t.paint();
     fx.update(dt);
     fx.draw(ctx);
+    dust.draw(ctx, cam, dt * 0.16, time * 0.4, 10);
     pops = pops.filter((p) => (p.age += dt) < 1.1);
-    for (const p of pops) {
-      ctx.globalAlpha = Math.min(1, (1.1 - p.age) * 3);
-      label(ctx, p.text, p.x, p.y - p.age * 46, p.color, 34);
-      ctx.globalAlpha = 1;
+    for (const p of pops) bigText(ui, p.text, p.x, p.y - p.age * 50, { size: 66, ...p, life: 1.1 });
+    if (frame.hub) return;
+    home.forEach((d, i) => { if (names[i]) label(ui, frame.slot === i ? 'Ty' : names[i], d.x, d.y + 46, SHADE[i], 18); });
+    if (s.t < 200) {
+      ui.globalAlpha = Math.min(1, (200 - s.t) / 30);
+      s.players.forEach((p, i) => { if (names[i]) label(ui, frame.slot === i ? 'Ty' : names[i], p.x, p.y - 104, SHADE[i], 21); });
+      ui.globalAlpha = 1;
     }
+    drawBanner(ui, s, dt);
+  }
+
+  /** Piec, lampa nad wanną, choinka, księżyc zza okna i korytarze. */
+  function lightUp(s, time) {
+    const lick = calm ? 1 : 0.88 + Math.sin(time * 9.7) * 0.06 + Math.sin(time * 23.1) * 0.05 + Math.sin(time * 3.1) * 0.05;
+    look.light(TUB.x, TUB.y + 10, 640, [1.25, 0.94, 0.6], 0.66, 1.55);
+    look.light(FIRE.x, FIRE.y + 24, 330, [1.5, 0.66, 0.2], 0.85 * lick);
+    look.light(TUB.x, TUB.y - 34, 150, [0.35, 0.85, 1.25], 0.4, 1.6);
+    look.light(WINDOW.x + WINDOW.w / 2, WINDOW.y + 60, 210, [0.5, 0.72, 1.4], 0.62);
+    look.light(WINDOW.x + WINDOW.w / 2 + 90, 372, 230, [0.4, 0.58, 1.2], 0.4, 1.3);
+    [[0, -120], [-30, -60], [30, -40], [0, 20]].forEach(([dx, dy], i) => look.light(TREE.x + dx, TREE.y + dy, 160, BULB_GLOW[i], 0.42 + (calm ? 0 : 0.2 * Math.sin(time * 1.8 + i * 1.6))));
+    for (const y of LANES) for (const x of [40, WORLD.w - 40]) look.light(x, y, 215, WARM, 0.42);
+    dishes(s.players.length).forEach((d, i) => look.light(d.x, d.y - 6, 105, GLOW[i], 0.5, 1.2));
+    s.players.forEach((p, i) => look.light(p.x, p.y - 24, 130, GLOW[i].map((v) => v * 0.55 + 0.42), 0.3, 1.1));
+    for (const c of s.carps) if (c.w === 0) look.light(c.x, c.y - c.z - 8, c.gold ? 190 : 110, c.gold ? [1.5, 1.05, 0.3] : [0.75, 0.9, 1], c.gold ? 0.8 : 0.34);
+    if (s.gran.t === 0) look.light(s.gran.x + s.gran.d * 50, s.gran.y - 20, 190, [1.2, 0.85, 0.6], 0.45);
+    GARLAND.forEach(([x, y], i) => { if (i % 4 === 0) look.light(x, y + 6, 88, BULB_GLOW[(i >> 2) % 4], 0.34); });
+  }
+
+  /** Odbicia w wypastowanej podłodze. */
+  function drawReflections(ctx, s) {
+    ctx.save();
+    ctx.globalAlpha = 0.14;
+    s.players.forEach((p, i) => {
+      ctx.save();
+      ctx.translate(p.x, p.y + 6);
+      ctx.scale(1, -0.62);
+      paintCat(ctx, i, { dx: p.dx, dy: p.dy, step: cats[i].step, run: 0, up: false, blink: false, joy: false, dizzy: false, time: 0 });
+      ctx.restore();
+    });
     ctx.restore();
-    if (!frame.hub) drawBanner(ctx, s, dt);
   }
 
   /** Śnieg za oknem, para nad garnkami i lampki. */
@@ -173,7 +232,7 @@ export function createView({ audio, calm }) {
     ctx.fill();
     ctx.restore();
     sprites.draw(ctx, 'curtains', [WINDOW.x - 32, WINDOW.y - 28, WINDOW.x + WINDOW.w + 32, WINDOW.y + WINDOW.h + 18], paintCurtains, 0, 0);
-    if (dt > 0 && !calm) for (const p of POTS) if (Math.random() < dt * 3) fx.add({ x: p.x + (Math.random() - 0.5) * 20, y: p.y - 38, vx: (Math.random() - 0.5) * 14, vy: -26, size: 7 + Math.random() * 5, life: 1.5, color: 'rgba(255,244,236,.34)' });
+    if (dt > 0 && !calm) for (const p of POTS) if (Math.random() < dt * 3) fx.add({ x: p.x + (Math.random() - 0.5) * 20, y: p.y - 38, vx: (Math.random() - 0.5) * 14, vy: -26, size: 13 + Math.random() * 6, life: 1.8, shape: 'puff', color: 'rgba(255,240,226,.7)' });
     LAMPS.forEach((l, i) => {
       const k = calm ? 0.8 : 0.55 + Math.sin(time * 2.4 + i * 1.9) * 0.45;
       ctx.globalAlpha = 0.35 * k;
@@ -182,7 +241,23 @@ export function createView({ audio, calm }) {
       ctx.fillStyle = l.c;
       ctx.beginPath(); ctx.arc(l.x, l.y, 4, 0, TAU); ctx.fill();
     });
+    ctx.globalCompositeOperation = 'lighter';
+    GARLAND.forEach(([x, y], i) => {
+      const k = calm ? 0.8 : 0.35 + 0.65 * Math.max(0, Math.sin(time * 1.9 - i * 0.7)) ** 2;
+      ctx.globalAlpha = 0.3 + k * 0.7;
+      ctx.drawImage(lamp[i % 4], x - 21, y - 21, 42, 42);
+    });
+    // Ogień w piecu
+    const lick = calm ? 1 : 0.85 + Math.sin(time * 9.7) * 0.1 + Math.sin(time * 23.1) * 0.08;
+    ctx.globalAlpha = 0.75 * lick;
+    ctx.drawImage(halo, FIRE.x - 74, FIRE.y - 74, 148, 148);
+    ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
+    GARLAND.forEach(([x, y], i) => {
+      ctx.fillStyle = BULBS[i % 4];
+      ctx.beginPath(); ctx.ellipse(x, y, 3.6, 5, 0, 0, TAU); ctx.fill();
+    });
+    if (dt > 0 && !calm && Math.random() < dt * 5) fx.add({ x: FIRE.x + (Math.random() - 0.5) * 40, y: FIRE.y + 8, vx: (Math.random() - 0.5) * 40, vy: 20 + Math.random() * 40, g: 90, size: 2.2, life: 0.9, color: '#ffb347' });
   }
 
   function drawPuddle(ctx, q, time) {
@@ -246,6 +321,19 @@ export function createView({ audio, calm }) {
 
   function drawTub(ctx, s, time) {
     sprites.draw(ctx, 'tub', [-TUB.rx - 12, -76, TUB.rx + 22, TUB.ry + 24], paintTub, TUB.x, TUB.y);
+    // Refleksy na wodzie
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(TUB.x, TUB.y - 31, TUB.rx - 9, TUB.ry * 0.46, 0, 0, TAU); ctx.clip();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(150,236,255,.34)';
+    ctx.lineWidth = 3.4;
+    for (let i = 0; i < 6; i++) {
+      const y = TUB.y - 52 + i * 8;
+      ctx.beginPath();
+      for (let j = 0; j <= 12; j++) ctx.lineTo(TUB.x - 108 + j * 18, y + Math.sin(j * 1.3 + time * 1.9 + i * 2.1) * 3.6 + Math.sin(j * 0.6 - time * 1.2 + i) * 2.6);
+      ctx.stroke();
+    }
+    ctx.restore();
     ctx.strokeStyle = 'rgba(255,255,255,.85)';
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
@@ -290,7 +378,6 @@ export function createView({ audio, calm }) {
     }
     sprites.draw(ctx, `rim${i}`, [-DISH - 12, -DISH, DISH + 12, DISH], (g) => paintRim(g, i), 0, 0);
     ctx.restore();
-    if (!frame.hub && names[i]) label(ctx, frame.slot === i ? 'Ty' : names[i], d.x, d.y + 46, SHADE[i], 18);
   }
 
   function drawCat(ctx, s, p, i, dt, time, frame) {
@@ -306,7 +393,7 @@ export function createView({ audio, calm }) {
     const own = frame.slot === i && !frame.hub;
     const hop = c.joy > 0 && !fish ? Math.abs(Math.sin(time * 9)) * 20 : 0;
 
-    ctx.fillStyle = 'rgba(80,28,34,.3)';
+    ctx.fillStyle = 'rgba(52,12,30,.42)';
     ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 27, 12, 0, 0, TAU); ctx.fill();
     ctx.strokeStyle = PLAYER_COLORS[i];
     ctx.lineWidth = own ? 5 : 3;
@@ -331,23 +418,35 @@ export function createView({ audio, calm }) {
       ctx.fillStyle = '#ffd257';
       for (let j = 0; j < 3; j++) { const a = time * 7 + (j * TAU) / 3; star(ctx, p.x + Math.cos(a) * 30, p.y - 88 + Math.sin(a) * 9, 7); }
     }
-    if (!frame.hub && names[i] && s.t < 200) {
-      ctx.globalAlpha = Math.min(1, (200 - s.t) / 30);
-      label(ctx, own ? 'Ty' : names[i], p.x, p.y - 104, SHADE[i], 21);
-      ctx.globalAlpha = 1;
-    }
   }
 
-  function drawCarp(ctx, c, dt, time) {
+  function drawCarp(ctx, s, c, dt, time) {
     const held = c.h >= 0;
     if (!held) {
       const k = Math.max(0.4, 1 - c.z / 160);
-      ctx.fillStyle = 'rgba(80,28,34,.3)';
+      ctx.fillStyle = 'rgba(52,12,30,.42)';
       ctx.beginPath(); ctx.ellipse(c.x, c.y + 3, 30 * k, 11 * k, 0, 0, TAU); ctx.fill();
     }
     // Im bliżej wyślizgnięcia, tym mocniej się rzuca
+    if (c.gold) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(c.x, c.y - c.z - 9);
+      ctx.rotate(time * 0.7);
+      ctx.fillStyle = 'rgba(255,206,84,.2)';
+      ctx.beginPath();
+      for (let j = 0; j < 9; j++) { const a = (j / 9) * TAU; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - 0.12) * 88, Math.sin(a - 0.12) * 88); ctx.lineTo(Math.cos(a + 0.12) * 88, Math.sin(a + 0.12) * 88); }
+      ctx.fill();
+      ctx.globalAlpha = 0.55;
+      ctx.drawImage(halo, -62, -62, 124, 124);
+      ctx.restore();
+    }
     const panic = held ? 1 - Math.min(1, c.g / 90) : c.z > 0 ? 1 : 0.35;
     const wag = Math.sin(time * (12 + panic * 22) + c.k);
+    const path = trails[s.carps.indexOf(c) & 1];
+    if (!held && c.z > 2) path.push({ x: c.x, y: c.y - c.z - 9 });
+    if (path.length > 14 || (path.length && (held || c.z <= 2))) path.shift();
+    ribbon(ctx, path, 17, c.gold ? [['#ff9d1f', 1, 0.3], ['#ffe28a', 0.5, 0.6]] : [['#5ad1ff', 1, 0.24], ['#e6fbff', 0.5, 0.5]]);
     ctx.save();
     ctx.translate(c.x, c.y - c.z - 9 + (held ? Math.sin(time * 9) * 2 : 0));
     const dir = held ? 1 : c.vx < 0 ? -1 : 1;
@@ -362,7 +461,7 @@ export function createView({ audio, calm }) {
   function drawGran(ctx, g, dt, time) {
     granStep += dt;
     const sweep = Math.sin(granStep * 11);
-    ctx.fillStyle = 'rgba(80,28,34,.34)';
+    ctx.fillStyle = 'rgba(52,12,30,.46)';
     ctx.beginPath(); ctx.ellipse(g.x, g.y + 6, 46, 17, 0, 0, TAU); ctx.fill();
     ctx.save();
     ctx.translate(g.x, g.y + 6 - Math.abs(Math.sin(granStep * 7)) * 5);
@@ -375,21 +474,14 @@ export function createView({ audio, calm }) {
   }
 
   function drawBanner(ctx, s, dt) {
-    if (s.t < 150) {
-      ctx.globalAlpha = Math.min(1, (150 - s.t) / 25);
-      label(ctx, `Do ${target(s.players.length)} punktów`, WORLD.w / 2, 676, '#6d2f8f', 38);
-      ctx.globalAlpha = 1;
-    }
+    if (s.t < 150) bigText(ctx, `Do ${target(s.players.length)} punktów`, WORLD.w / 2, 680, { size: 62, color: '#ffb05a', light: '#fff0d2', age: s.t / 60, life: 2.5 });
     if (!banner) return;
     banner.age += dt;
     if (banner.age > banner.life) { banner = null; return; }
-    const k = Math.min(1, banner.age * 6) * Math.min(1, (banner.life - banner.age) * 4);
-    ctx.globalAlpha = k;
-    label(ctx, banner.text, WORLD.w / 2, 268 - (1 - k) * 24, banner.color, 46);
-    ctx.globalAlpha = 1;
+    bigText(ctx, banner.text, WORLD.w / 2, 300, { size: 72, ...banner });
   }
 
-  return { resize, event, draw };
+  return { resize, event, draw, look };
 }
 
 // ---------- rysunki ----------
@@ -419,7 +511,7 @@ function star(ctx, x, y, r) {
 
 /** Miska: tył z wodą, a osobno przedni brzeg, żeby ryby siedziały w środku. */
 function paintDish(g, i) {
-  g.fillStyle = 'rgba(80,28,34,.3)';
+  g.fillStyle = 'rgba(52,12,30,.42)';
   g.beginPath(); g.ellipse(4, 20, 52, 18, 0, 0, TAU); g.fill();
   g.strokeStyle = INK;
   g.lineWidth = 3;

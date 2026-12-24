@@ -9,6 +9,14 @@ export const LAMPS = [];
 export const TREE = { x: 1150, y: 236 };
 export const POTS = [{ x: 566, y: 128 }, { x: 640, y: 122 }];
 export const LANES = [372, 618];
+export const FIRE = { x: 661, y: 186 };
+/** Girlanda ze światełkami pod sufitem: miejsca żarówek. */
+export const GARLAND = [];
+const SWAGS = [[-300, -30], [-30, 214], [434, 486], [724, 906], [1030, 1086], [1214, 1390], [1390, 1660]];
+for (const [a, b] of SWAGS) {
+  const n = Math.max(2, Math.round((b - a) / 34));
+  for (let i = 0; i <= n; i++) GARLAND.push([a + ((b - a) * i) / n, 66 + Math.sin((i / n) * Math.PI) * Math.min(26, (b - a) * 0.12)]);
+}
 
 /** Lampki na choince: miejsce i kolor. */
 for (let i = 0; i < 17; i++) {
@@ -27,8 +35,22 @@ export function paintKitchen(g, cam) {
     for (let i = Math.floor(left / tile) - 1; i < right / tile + 1; i++) {
       const dark = (i + j) & 1;
       const n = rand() * 8;
-      g.fillStyle = dark ? `rgb(${214 + n},${150 + n},${112 + n})` : `rgb(${246 - n},${222 - n},${188 - n})`;
-      g.fillRect(i * tile, WALL + j * tile, tile + 0.6, tile + 0.6);
+      const [x, y] = [i * tile, WALL + j * tile];
+      g.fillStyle = dark ? `rgb(${176 + n},${116 + n},${94 + n})` : `rgb(${240 - n},${208 - n},${168 - n})`;
+      g.fillRect(x, y, tile + 0.6, tile + 0.6);
+      // Wypastowane kafle: jaśniejszy skos i żyłki
+      const gloss = g.createLinearGradient(x, y, x + tile, y + tile);
+      gloss.addColorStop(0, 'rgba(255,246,224,.24)');
+      gloss.addColorStop(0.45, 'rgba(255,246,224,0)');
+      gloss.addColorStop(1, 'rgba(70,16,30,.16)');
+      g.fillStyle = gloss;
+      g.fillRect(x, y, tile, tile);
+      g.strokeStyle = dark ? 'rgba(96,34,26,.16)' : 'rgba(150,92,60,.16)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(x + rand() * tile, y);
+      g.quadraticCurveTo(x + rand() * tile, y + tile / 2, x + rand() * tile, y + tile);
+      g.stroke();
     }
   }
   g.strokeStyle = 'rgba(120,62,40,.22)';
@@ -42,10 +64,27 @@ export function paintKitchen(g, cam) {
   light.addColorStop(0.45, 'rgba(255,214,150,.05)');
   light.addColorStop(1, 'rgba(70,20,52,.55)');
   g.fillStyle = light;
-  g.fillRect(left, WALL, wide, bottom - WALL);
+  if (!cam.film) g.fillRect(left, WALL, wide, bottom - WALL);
+  moonbeam(g);
   paintRug(g);
   paintWall(g, left, right, top, rand);
   paintSides(g, cam);
+}
+
+/** Księżyc rysuje na podłodze okno. */
+function moonbeam(g) {
+  const { x, w } = WINDOW;
+  g.save();
+  g.fillStyle = 'rgba(150,196,255,.24)';
+  for (const [a, b] of [[0.06, 0.47], [0.53, 0.94]]) {
+    for (const [c, d] of [[0, 0.46], [0.54, 1]]) {
+      const at = (u, v) => [x + u * w * 1.25 + 40 + v * 110, WALL + 34 + v * 210];
+      g.beginPath();
+      g.moveTo(...at(a, c)); g.lineTo(...at(b, c)); g.lineTo(...at(b, d)); g.lineTo(...at(a, d));
+      g.fill();
+    }
+  }
+  g.restore();
 }
 
 function paintRug(g) {
@@ -121,6 +160,22 @@ function paintWall(g, left, right, top, rand) {
   g.fillStyle = 'rgba(60,20,30,.32)';
   g.fillRect(left, 216, right - left, 12);
 
+  // Jodłowa girlanda na żarówki
+  g.lineCap = 'round';
+  for (const [a, b] of SWAGS) {
+    const n = Math.round((b - a) / 5);
+    for (const [color, len] of [['#123f35', 13], ['#2c7a58', 9]]) {
+      g.strokeStyle = color;
+      g.lineWidth = 2.6;
+      g.beginPath();
+      for (let i = 0; i <= n; i++) {
+        const [gx, gy] = [a + ((b - a) * i) / n, 60 + Math.sin((i / n) * Math.PI) * Math.min(26, (b - a) * 0.12)];
+        const lean = (rand() - 0.5) * 10;
+        g.moveTo(gx - lean, gy - len); g.lineTo(gx + lean, gy + len);
+      }
+      g.stroke();
+    }
+  }
   paintShelf(g, 40);
   paintWindow(g);
   paintStove(g, 604);
