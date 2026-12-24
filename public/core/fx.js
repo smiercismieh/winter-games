@@ -176,3 +176,167 @@ export function rounded(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
 }
+
+/** Nieostre płatki tuż przed obiektywem: dają głębię. */
+export class NearSnow {
+  constructor(count = 14, color = 'rgba(255,255,255,.8)') {
+    this.sprite = glowSprite(color, 96);
+    this.flakes = Array.from({ length: count }, () => ({ x: Math.random(), y: Math.random(), z: 0.5 + Math.random() * 0.9, s: Math.random() * 6.283 }));
+  }
+
+  draw(ctx, cam, dt, time, wind = 0) {
+    const [w, h] = [cam.right - cam.left, cam.bottom - cam.top];
+    for (const f of this.flakes) {
+      f.y += (dt * (130 + f.z * 150)) / h;
+      f.x += (dt * (Math.sin(time * 0.9 + f.s) * 34 + wind) * f.z) / w;
+      if (f.y > 1.08) { f.y = -0.08; f.x = Math.random(); }
+      f.x = ((f.x + 0.05) % 1.1 + 1.1) % 1.1 - 0.05;
+      const r = 11 + f.z * 17;
+      ctx.globalAlpha = 0.13 + 0.13 * (1.4 - f.z);
+      ctx.drawImage(this.sprite, cam.left + f.x * w - r, cam.top + f.y * h - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** Sztuczne ognie na koniec meczu. */
+export class Fireworks {
+  constructor() { this.shells = []; this.sparks = []; this.left = 0; this.wait = 0; }
+
+  start(count, colors, area) { Object.assign(this, { left: count, colors, area, wait: 0 }); }
+
+  /** onBoom(x, y, kolor): miejsce na dźwięk i błysk. */
+  update(dt, onBoom) {
+    if (this.left > 0 && (this.wait -= dt) <= 0) {
+      this.left--;
+      this.wait = 0.22 + Math.random() * 0.4;
+      const { l, r, t, b, floor } = this.area;
+      const x = l + Math.random() * (r - l);
+      this.shells.push({ x, x0: x + (Math.random() - 0.5) * 120, y0: floor, y: floor, top: t + Math.random() * (b - t), age: 0, color: this.colors[(Math.random() * this.colors.length) | 0] });
+    }
+    this.shells = this.shells.filter((s) => {
+      s.age += dt / 0.75;
+      const k = 1 - (1 - Math.min(1, s.age)) ** 2;
+      s.y = s.y0 + (s.top - s.y0) * k;
+      s.at = s.x0 + (s.x - s.x0) * k;
+      if (s.age < 1) return true;
+      const n = 64;
+      const speed = 190 + Math.random() * 130;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 6.283;
+        const v = speed * (i % 2 ? 1 : 0.6) * (0.9 + Math.random() * 0.15);
+        this.sparks.push({ x: s.x, y: s.top, px: s.x, py: s.top, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0, life: 1.1 + Math.random() * 0.7, color: i % 4 ? s.color : '#fff6d8' });
+      }
+      onBoom?.(s.x, s.top, s.color);
+      return false;
+    });
+    const drag = Math.exp(-1.9 * dt);
+    this.sparks = this.sparks.filter((p) => {
+      p.age += dt;
+      p.px += (p.x - p.px) * 0.35;
+      p.py += (p.y - p.py) * 0.35;
+      p.vx *= drag;
+      p.vy = p.vy * drag + 120 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      return p.age < p.life;
+    });
+  }
+
+  draw(ctx) {
+    if (!this.shells.length && !this.sparks.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (const s of this.shells) {
+      ctx.strokeStyle = '#ffe9b8';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(s.at, s.y + 34); ctx.lineTo(s.at, s.y); ctx.stroke();
+    }
+    for (const p of this.sparks) {
+      const k = 1 - p.age / p.life;
+      ctx.globalAlpha = k * (k < 0.4 && Math.random() < 0.4 ? 0.3 : 1);
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 1.4 + k * 2.4;
+      ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/** Smuga za szybkim przedmiotem: zwężająca się wstęga ze świecącym środkiem. points od najstarszego. */
+export function ribbon(ctx, points, width, colors) {
+  if (points.length < 3) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  colors.forEach(([color, k, alpha]) => {
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    const sides = [[], []];
+    points.forEach((p, i) => {
+      const a = points[Math.max(0, i - 1)];
+      const b = points[Math.min(points.length - 1, i + 1)];
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const w = width * k * (i / (points.length - 1)) ** 1.3;
+      sides[0].push([p.x - ((b.y - a.y) / d) * w, p.y + ((b.x - a.x) / d) * w]);
+      sides[1].push([p.x + ((b.y - a.y) / d) * w, p.y - ((b.x - a.x) / d) * w]);
+    });
+    ctx.beginPath();
+    for (const [x, y] of [...sides[0], ...sides[1].reverse()]) ctx.lineTo(x, y);
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
+/** Kolor #rrggbb jako [r, g, b] od 0 do 1, np. do świateł. */
+export const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+
+/** Duży napis na środku: litery wskakują po kolei, mają ciemny obrys i kolorową łunę. age i life w sekundach. */
+export function bigText(ctx, text, x, y, { size = 64, color = '#ffd257', light = '#fff3c9', age = 9, life = 0, room = 980 } = {}) {
+  ctx.save();
+  ctx.font = `900 ${size}px Grandstander, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const letters = [...text].map((ch) => [ch, ctx.measureText(ch).width]);
+  const total = letters.reduce((sum, [, w]) => sum + w, 0);
+  const fit = Math.min(1, room / total);
+  const gone = life ? Math.max(0, 1 - (life - age) * 4.5) : 0;
+  ctx.translate(x, y - gone * size * 0.5);
+  ctx.scale(fit * (1 + gone * 0.12), fit * (1 + gone * 0.12));
+  ctx.globalAlpha = 1 - gone;
+  let at = -total / 2;
+  const placed = letters.map(([ch, w], i) => {
+    const k = Math.max(0, Math.min(1, (age - i * 0.024) / 0.34));
+    const pop = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; // lekko przeskakuje cel i wraca
+    at += w;
+    return { ch, x: at - w / 2, k, pop };
+  });
+  const each = (paint) => {
+    for (const p of placed) {
+      if (p.k <= 0 || p.ch === ' ') continue;
+      ctx.save();
+      ctx.translate(p.x, (1 - p.pop) * size * 0.7);
+      ctx.scale(p.pop, p.pop);
+      paint(p.ch);
+      ctx.restore();
+    }
+  };
+  ctx.strokeStyle = color;
+  for (const [w, a] of [[0.56, 0.16], [0.42, 0.28]]) {
+    ctx.globalAlpha = a * (1 - gone);
+    ctx.lineWidth = size * w;
+    each((ch) => ctx.strokeText(ch, 0, 0));
+  }
+  ctx.globalAlpha = 1 - gone;
+  ctx.strokeStyle = '#141d3d';
+  ctx.lineWidth = size * 0.26;
+  each((ch) => { ctx.strokeText(ch, 0, size * 0.05); });
+  const fill = ctx.createLinearGradient(0, -size * 0.42, 0, size * 0.42);
+  fill.addColorStop(0, '#ffffff');
+  fill.addColorStop(0.45, light);
+  fill.addColorStop(1, color);
+  ctx.fillStyle = fill;
+  each((ch) => ctx.fillText(ch, 0, 0));
+  ctx.restore();
+}

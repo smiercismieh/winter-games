@@ -32,7 +32,7 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 
-const stage = new Stage($('#stage'));
+const stage = new Stage($('#stage'), $('#screen'), $('#labels'));
 const input = new Input();
 const audio = new GameAudio(store.get('muted') === '1');
 const bar = new BarHider($('#swipe'));

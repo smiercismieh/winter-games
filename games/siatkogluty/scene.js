@@ -5,6 +5,7 @@ const TAU = Math.PI * 2;
 
 /** Scena jest rozrysowana wokół ziemi na y = 596 i środka na x = 600, potem przesuwana na boisko. */
 export function paintScene(g, cam, { ground: groundY, width, warm }) {
+  const { film } = cam;
   const ground = 596;
   const dx = width / 2 - 600;
   const dy = groundY - ground;
@@ -24,16 +25,18 @@ export function paintScene(g, cam, { ground: groundY, width, warm }) {
   sky.addColorStop(0.68, '#8a84b8');
   sky.addColorStop(0.87, '#eda58f');
   sky.addColorStop(1, '#ffd2a0');
-  g.fillStyle = sky;
-  g.fillRect(left, top, w, bottom - top);
+  if (!film) {
+    // Bez karty graficznej niebo, gwiazdy i księżyc są malowane na stałe
+    g.fillStyle = sky;
+    g.fillRect(left, top, w, bottom - top);
+    stars(g, left, right, top);
+    moon(g, 1010, 30);
+  }
 
-  stars(g, left, right, top);
-  moon(g, 1010, 30);
-
-  // Dalekie, łagodne grzbiety
-  ridge(g, left, right, horizon + 30, { y: 372, amp: 34, len: 520, phase: 1.1, color: '#9c93bd' });
-  ridge(g, left, right, horizon + 40, { y: 402, amp: 30, len: 390, phase: 3.4, color: '#7380b0', trees: 7, seed: 5 });
-  ridge(g, left, right, horizon + 60, { y: 436, amp: 20, len: 460, phase: 0.2, color: '#53659c', trees: 13, seed: 9 });
+  // Dalekie grzbiety: im dalej, tym więcej w nich blasku z horyzontu
+  ridge(g, left, right, horizon + 30, { y: 350, amp: 46, len: 620, phase: 1.1, from: '#b97fa6', to: '#e9a08d', snow: true });
+  ridge(g, left, right, horizon + 40, { y: 392, amp: 34, len: 410, phase: 3.4, from: '#7d6ba6', to: '#c98a9f', trees: 7, seed: 5 });
+  ridge(g, left, right, horizon + 60, { y: 432, amp: 22, len: 460, phase: 0.2, from: '#4b4f8d', to: '#8f7bae', trees: 14, seed: 9 });
 
   // Śnieżne stoki
   slope(g, left, right, ground + 20, { y: 462, amp: 15, len: 560, phase: 2.2, from: '#c9cfec', to: '#aebce2' });
@@ -57,6 +60,7 @@ export function paintScene(g, cam, { ground: groundY, width, warm }) {
   fir(g, 1192, 584, 232, rnd);
 
   court(g, left, right, bottom, ground, rnd);
+  ice(g, left, right, bottom, ground, rnd);
   pole(g, wallL - 12, ground, -1);
   pole(g, wallR + 12, ground, 1);
 }
@@ -90,12 +94,35 @@ function moon(g, x, y) {
 const wave = (x, { y, amp, len, phase }) => y + Math.sin(x / len * TAU + phase) * amp + Math.sin(x / len * TAU * 2.3 + phase * 2) * amp * 0.35;
 
 function ridge(g, left, right, base, o) {
-  g.fillStyle = o.color;
+  const fill = g.createLinearGradient(0, o.y - o.amp * 1.3, 0, base);
+  fill.addColorStop(0, o.from);
+  fill.addColorStop(1, o.to);
+  g.fillStyle = fill;
   g.beginPath();
   g.moveTo(left, base);
   for (let x = left; x <= right + 8; x += 8) g.lineTo(x, wave(x, o));
   g.lineTo(right + 8, base);
   g.fill();
+  if (o.snow) {
+    // Śnieg w żlebach, od strony zachodu różowy
+    const rnd = seeded(31);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (let x = left; x < right; x += 30 + rnd() * 34) {
+      const y = wave(x, o);
+      if (y > o.y - 4) continue; // śnieg leży tylko na szczytach
+      const h = (o.y + 6 - y) * (0.5 + rnd() * 0.5);
+      const d = Math.sign(wave(x + 20, o) - y) || 1;
+      g.fillStyle = `rgba(255,214,214,${0.16 + rnd() * 0.22})`;
+      g.beginPath();
+      g.moveTo(x - 16, wave(x - 16, o));
+      g.lineTo(x + 22, wave(x + 22, o));
+      g.lineTo(x + d * h * 0.7 + 7, y + h);
+      g.lineTo(x + d * h * 0.3, y + h * 0.55);
+      g.lineTo(x - 4, y + h * 0.7);
+      g.fill();
+    }
+  }
   if (!o.trees) return;
   const rnd = seeded(o.seed);
   g.beginPath();
@@ -304,6 +331,31 @@ function court(g, left, right, bottom, ground, rnd) {
   g.globalAlpha = 1;
 }
 
+/** Zamarznięty staw z przodu: gładka tafla, w której odbijają się gracze. */
+function ice(g, left, right, bottom, ground, rnd) {
+  const y = ground + 15;
+  const c = g.createLinearGradient(0, y, 0, Math.max(bottom, y + 60));
+  c.addColorStop(0, '#6f8fd0');
+  c.addColorStop(0.25, '#46619f');
+  c.addColorStop(1, '#1d2f68');
+  g.fillStyle = c;
+  g.beginPath();
+  g.moveTo(left, bottom + 5);
+  for (let x = left; x <= right + 14; x += 14) g.lineTo(x, y + Math.sin(x * 0.017) * 3 + Math.sin(x * 0.047 + 1) * 1.6);
+  g.lineTo(right + 14, bottom + 5);
+  g.fill();
+  g.save();
+  g.clip();
+  g.lineCap = 'round';
+  for (let i = 0; i < (right - left) / 26; i++) {
+    const [x, at, w] = [left + rnd() * (right - left), y + 6 + rnd() ** 1.4 * (bottom - y), 20 + rnd() * 90];
+    g.strokeStyle = `rgba(214,232,255,${0.08 + rnd() * 0.24})`;
+    g.lineWidth = 0.8 + rnd() * 1.6;
+    g.beginPath(); g.moveTo(x, at); g.quadraticCurveTo(x + w / 2, at + (rnd() - 0.5) * 9, x + w, at + (rnd() - 0.5) * 5); g.stroke();
+  }
+  g.restore();
+}
+
 /** Słupy wyznaczają ściany boiska, gdy okno jest szersze niż pole gry. */
 function pole(g, x, ground, side) {
   const wood = g.createLinearGradient(x - 11, 0, x + 11, 0);
@@ -325,3 +377,9 @@ function pole(g, x, ground, side) {
   g.ellipse(x, ground + 4, 34, 13, 0, Math.PI, TAU);
   g.fill();
 }
+
+/** Ciepłe światła wsi w układzie boiska: [x, y, promień, siła]. */
+export const villageLights = (width, groundY) => [[262, 440, 150, 0.8], [396, 466, 120, 0.7], [862, 468, 130, 0.7], [948, 460, 100, 0.6], [24, 470, 230, 0.75]]
+  .map(([x, y, r, k]) => [x + width / 2 - 600, y + groundY - 596, r, k]);
+/** Kominy, z których idzie dym. */
+export const chimneys = (width, groundY) => [[412, 415, 1], [880, 410, 1.12], [961, 420, 0.8]].map(([x, y, s]) => ({ x: x + width / 2 - 600, y: y + groundY - 596, s }));

@@ -1,5 +1,6 @@
 // Kraksa: rysowanie i dźwięk. Tafla jest w stanie płaska, a tu oglądamy ją pod kątem.
-import { Particles, Snowfall, Spring, glowSprite, rounded, seeded } from '/core/fx.js';
+import { Look } from '/core/cinema.js';
+import { Fireworks, NearSnow, Particles, Snowfall, Spring, glowSprite, rgb, ribbon, rounded, seeded } from '/core/fx.js';
 import { PLAYER_COLORS } from '/shared/constants.js';
 import { CHARGE, MID, READY, WARN, CRACK_EVERY, WORLD, sizeOf } from './sim.js';
 
@@ -10,6 +11,8 @@ const HORIZON = 208;
 const SHADE = ['#a81f3d', '#0b7470', '#b87205', '#5a3fb0'];
 const LIGHT = ['#ff9aa8', '#8ff0e2', '#ffd98a', '#c3b0ff'];
 const DEPTH = 46; // grubość lodu
+const GLOW = PLAYER_COLORS.map(rgb);
+const MOON = [1196, 60];
 const EDGES = 72;
 
 const px = (x) => x;
@@ -41,10 +44,17 @@ export function createView({ audio, calm }) {
   const halo = glowSprite('rgba(255,226,150,.8)');
   const auroras = [glowSprite('rgba(92,240,190,.55)', 128), glowSprite('rgba(150,120,255,.5)', 128)];
   const birds = PLAYER_COLORS.map(() => ({ squash: new Spring(280, 12), lean: new Spring(120, 12), step: 0, blink: 1 + Math.random() * 3, joy: 0, dizzy: 0 }));
+  const near = new NearSnow(12);
+  const works = new Fireworks();
+  const look = new Look({
+    sky: 'polar', horizon: HORIZON, sun: [MOON[0], MOON[1], 27, 1], ambient: [0.5, 0.6, 0.8], bloom: 0.62, threshold: 1, glint: 1.3,
+    mist: [HORIZON - 40, HORIZON + 150, 0.45, 0.04], mistColor: [0.35, 0.62, 0.78], shadows: [0, 0.012, 0.045], highlights: [0, 0.012, 0.01], saturation: 1.1, contrast: 1.08, vignette: 0.44,
+  });
+  const trails = PLAYER_COLORS.map(() => []);
+  let champion = null;
   let ripples = [];
   let pieces = []; // odłamane kawałki kry
   let ghosts = []; // pingwiny w wodzie
-  let shake = 0;
   let banner = null;
   let names = [];
   let cached = { key: '', points: [], floe: MID };
@@ -77,7 +87,9 @@ export function createView({ audio, calm }) {
         audio.tone({ freq: 260, to: 620 + e.power * 260, dur: 0.16, type: 'triangle', gain: 0.13, pan: pan(e.x) });
         break;
       case 'bump':
-        shake = calm ? 0 : Math.max(shake, e.power * 0.9);
+        look.jolt(e.power * 0.85);
+        look.flash(e.x, y - 20, 170 + e.power * 190, [1.2, 1.1, 0.8], 0.5 + e.power * 0.9, 0.3);
+        if (e.power > 0.35) { look.wave(e.x, y - 14, e.power * 1.2, 230); look.punch(e.power * 0.04, e.x, y); }
         for (const i of [e.a, e.b]) { birds[i].squash.v += 3 + e.power * 6; if (e.power > 0.6) birds[i].dizzy = 0.8; }
         fx.burst(6 + e.power * 16, { x, y: y - 20, spread: TAU, speed: 130 + e.power * 260, size: 6 + e.power * 3, drag: 2, life: 0.5, colors: ['#ffffff', '#ffe28a', LIGHT[e.a], LIGHT[e.b]] });
         audio.tone({ freq: 210 - e.power * 60, to: 80, dur: 0.16, type: 'triangle', gain: 0.22 + e.power * 0.3, pan: pan(e.x) });
@@ -99,7 +111,8 @@ export function createView({ audio, calm }) {
         audio.noise({ freq: 2600, dur: 0.05, gain: 0.16, delay: 0.24 });
         break;
       case 'break': {
-        shake = calm ? 0 : 1;
+        look.jolt(1);
+        look.wave(e.x, py(e.y), 1.4, 620);
         const old = shore({ x: e.x, y: e.y, r: e.r });
         for (let i = 0; i < 9; i++) {
           const from = Math.floor((i / 9) * EDGES);
@@ -114,6 +127,9 @@ export function createView({ audio, calm }) {
       }
       case 'fall':
         splash(e.x, e.y, 1);
+        look.jolt(0.5);
+        look.wave(e.x, y + 8, 1, 210);
+        look.flash(e.x, y, 260, [0.6, 1.3, 1.5], 0.9, 0.5);
         ghosts.push({ i: e.k, x: e.x, y: e.y, age: 0, a: Math.atan2(e.y - cached.floe.y, e.x - cached.floe.x) });
         audio.noise({ freq: 1100, dur: 0.45, gain: 0.34, type: 'lowpass', pan: pan(e.x) });
         audio.tone({ freq: 620, to: 120, dur: 0.42, type: 'triangle', gain: 0.2, pan: pan(e.x) });
@@ -125,6 +141,8 @@ export function createView({ audio, calm }) {
         break;
       case 'win':
         birds[e.k].joy = 60;
+        champion = e.k;
+        works.start(calm ? 3 : 14, [PLAYER_COLORS[e.k], LIGHT[e.k], '#ffd257', '#9ff5d8'], { l: 160, r: WORLD.w - 160, t: 40, b: 230, floor: 420 });
         [523, 659, 784, 1046, 1318].forEach((f, i) => audio.bell(f, 0.3 + i * 0.12, 0.15, 1));
         for (let i = 0; i < 5; i++) fx.burst(24, { x: 230 + i * 225, y: 780, angle: -Math.PI / 2, spread: 0.9, speed: 980, g: 760, drag: 0.6, size: 13, life: 2.4, shape: 'paper', colors: [PLAYER_COLORS[e.k], LIGHT[e.k], '#ffd257', '#ffffff'] });
         break;
@@ -140,16 +158,21 @@ export function createView({ audio, calm }) {
   function draw(ctx, s, frame) {
     const { dt, time, cam } = frame;
     names = frame.names;
+    const { ui } = frame;
+    works.update(dt, (x, y, color) => {
+      look.flash(x, y, 640, rgb(color), 0.8, 0.7);
+      audio.noise({ freq: 260, dur: 0.5, gain: 0.2, type: 'lowpass', pan: pan(x) });
+    });
+    if (champion !== null) look.follow(px(s.players[champion].x), py(s.players[champion].y) - 40, 1.3);
+    lightUp(s, time);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(back, 0, 0);
     ctx.restore();
-    drawSky(ctx, cam, time);
-    shake = Math.max(0, shake - dt * 3);
+    if (!cam.film) drawSky(ctx, cam, time);
+    works.draw(ctx);
     ctx.save();
-    if (shake > 0) ctx.translate(Math.sin(time * 67) * 6 * shake * shake, Math.cos(time * 59) * 5 * shake * shake);
-
-    drawWater(ctx, dt, time);
+    drawWater(ctx, dt, time, cam.film);
     // Kto jest za krą, chowa się pod jej tylnym brzegiem
     ghosts = ghosts.filter((g) => (g.age += dt) < 1.5);
     for (const g of ghosts) if (g.y < s.floe.y) drawGhost(ctx, g);
@@ -165,7 +188,27 @@ export function createView({ audio, calm }) {
     fx.draw(ctx);
     ctx.restore();
     snow.draw(ctx, cam, dt * (calm ? 0.5 : 1), time, 26);
-    if (!frame.hub) drawBanner(ctx, s, dt);
+    near.draw(ctx, cam, calm ? dt * 0.4 : dt, time, 90);
+    if (!frame.hub) {
+      s.players.forEach((p, i) => { if (p.a) drawName(ui, s, p, i, frame); });
+      drawBanner(ui, s, dt);
+    }
+  }
+
+  /** Zorza przesuwa się po lodzie zielonym i fioletowym światłem, a krę podświetla od spodu woda. */
+  function lightUp(s, time) {
+    const { floe } = s;
+    if (floe.r > 1) {
+      const t = calm ? 0 : time;
+      for (let i = 0; i < 4; i++) {
+        const a = t * (0.13 + i * 0.03) + i * 1.7;
+        const at = [px(floe.x + Math.cos(a) * floe.r * 0.55), py(floe.y + Math.sin(a * 1.3) * floe.r * 0.6)];
+        look.light(at[0], at[1], floe.r * 0.95, [[0.1, 0.62, 0.4], [0.42, 0.2, 0.75], [0.06, 0.5, 0.62], [0.12, 0.6, 0.34]][i], 0.34 + 0.16 * Math.sin(t * 0.7 + i * 2), 1.5);
+      }
+      look.light(px(floe.x), py(floe.y + floe.r) + DEPTH * 0.7, floe.r * 0.9, [0.15, 0.7, 0.9], 0.4, 3);
+    }
+    s.players.forEach((p, i) => { if (p.a) look.light(px(p.x), py(p.y) - 20, 150 + p.c * 2.4, GLOW[i], 0.2 + (p.c / CHARGE) * 0.5 + (p.s > 0 ? 0.3 : 0), 1.25); });
+    for (const f of s.fish) look.light(px(f.x), py(f.y) - 6, 95, [0.5, 1, 1.3], 0.55, 1.3);
   }
 
   function drawSky(ctx, cam, time) {
@@ -182,7 +225,12 @@ export function createView({ audio, calm }) {
     ctx.restore();
   }
 
-  function drawWater(ctx, dt, time) {
+  function drawWater(ctx, dt, time, film) {
+    if (!film) drawWaves(ctx, time);
+    drawRipples(ctx, dt);
+  }
+
+  function drawWaves(ctx, time) {
     ctx.strokeStyle = 'rgba(190,226,255,.28)';
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
@@ -196,6 +244,9 @@ export function createView({ audio, calm }) {
       ctx.quadraticCurveTo(x, y - 6 * k, x + w, y);
     }
     ctx.stroke();
+  }
+
+  function drawRipples(ctx, dt) {
     ripples = ripples.filter((r) => (r.age += dt) < 1.4);
     for (const r of ripples) {
       for (let j = 0; j < 2; j++) {
@@ -233,18 +284,34 @@ export function createView({ audio, calm }) {
     const bob = calm ? 0 : Math.sin(time * 1.1) * 2;
     ctx.save();
     ctx.translate(0, bob);
-    ctx.fillStyle = 'rgba(9,34,86,.35)';
-    trace(ctx, edge, DEPTH + 20);
-    ctx.fill();
-    // Boczna ściana: warstwy od najciemniejszej
-    for (let i = 5; i >= 1; i--) {
-      ctx.fillStyle = ['', '#a5d6f7', '#82bfec', '#68aae0', '#4f94cf', '#3a7ab8'][i];
-      trace(ctx, edge, (DEPTH * i) / 5);
+    // Podwodna część kry świeci spod powierzchni
+    for (const [dy, color] of [[DEPTH + 54, 'rgba(46,170,214,.16)'], [DEPTH + 34, 'rgba(76,206,236,.24)'], [DEPTH + 16, 'rgba(130,232,250,.32)']]) {
+      ctx.fillStyle = color;
+      trace(ctx, edge, dy);
       ctx.fill();
     }
-    const top = ctx.createLinearGradient(0, py(s.floe.y - s.floe.r), 0, py(s.floe.y + s.floe.r));
-    top.addColorStop(0, '#cfe4fb');
-    top.addColorStop(1, '#ffffff');
+    // Boczna ściana: warstwy lodu od najciemniejszej
+    for (let i = 8; i >= 1; i--) {
+      const k = i / 8;
+      ctx.fillStyle = `rgb(${190 - k * 158},${236 - k * 104},${255 - k * 46})`;
+      trace(ctx, edge, DEPTH * k);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(232,252,255,.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 1; i < EDGES / 2; i += 2) {
+      const [x, y] = edge[i];
+      const h = DEPTH * (0.4 + ((i * 37) % 10) / 18);
+      ctx.moveTo(px(x), py(y) + 5);
+      ctx.lineTo(px(x) + ((i * 13) % 7) - 3, py(y) + h);
+    }
+    ctx.stroke();
+    const top = ctx.createRadialGradient(px(s.floe.x) - s.floe.r * 0.2, py(s.floe.y) - s.floe.r * 0.16, s.floe.r * 0.06, px(s.floe.x), py(s.floe.y), s.floe.r);
+    top.addColorStop(0, '#eaf6ff');
+    top.addColorStop(0.5, '#c4e0f5');
+    top.addColorStop(0.86, '#93c3e6');
+    top.addColorStop(1, '#d9f1ff');
     ctx.fillStyle = top;
     trace(ctx, edge);
     ctx.fill();
@@ -254,6 +321,30 @@ export function createView({ audio, calm }) {
 
     ctx.save();
     ctx.clip();
+    // Bąble i pęknięcia uwięzione głęboko w lodzie
+    ctx.fillStyle = 'rgba(94,166,214,.2)';
+    for (let i = 0; i < 46; i++) {
+      const a = i * 2.39996;
+      const r = 24 * Math.sqrt(i + 1) * 2.5;
+      ctx.beginPath();
+      ctx.ellipse(px(MID.x + Math.cos(a) * r), py(MID.y + Math.sin(a) * r), 4 + (i % 5) * 3.4, 2.2 + (i % 5) * 1.9, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(70,146,204,.34)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.7 + 0.2;
+      let [x, y] = [MID.x + Math.cos(a) * 60, MID.y + Math.sin(a) * 60];
+      ctx.moveTo(px(x), py(y));
+      for (let j = 0; j < 6; j++) {
+        const b = a + Math.sin(i * 5.3 + j * 2.1) * 0.9;
+        x += Math.cos(b) * 48;
+        y += Math.sin(b) * 48;
+        ctx.lineTo(px(x), py(y));
+      }
+    }
+    ctx.stroke();
     // Smugi po łyżwach i zaspy
     ctx.strokeStyle = 'rgba(120,170,220,.35)';
     ctx.lineWidth = 3;
@@ -405,6 +496,17 @@ export function createView({ audio, calm }) {
       ctx.stroke();
       ctx.restore();
     }
+    const trail = trails[i];
+    trail.push({ x, y: y - 24 * size });
+    if (trail.length > 13) trail.shift();
+    if (p.s > 0 && speed > 4) ribbon(ctx, trail, 30 * size, [[PLAYER_COLORS[i], 1, 0.3], [LIGHT[i], 0.55, 0.4], ['#ffffff', 0.2, 0.5]]);
+    // Odbicie w wypolerowanym lodzie
+    ctx.save();
+    ctx.translate(x, y + 10);
+    ctx.scale(size, -size * 0.72);
+    ctx.globalAlpha = 0.17;
+    paintPenguin(ctx, i, { dx: p.dx, dy: p.dy, step: b.step, flap: 0, blink: false, joy: false, dizzy: false });
+    ctx.restore();
     if (p.s > 0 && speed > 4) fx.add({ x: x - p.vx * 2, y: y + 8, vx: -p.vx * 8, vy: -20, g: 160, size: 6, life: 0.35, color: '#ffffff' });
 
     ctx.save();
@@ -419,12 +521,14 @@ export function createView({ audio, calm }) {
     paintPenguin(ctx, i, { dx: p.dx, dy: p.dy, step: b.step, flap: p.c / CHARGE || (p.s > 0 ? 1 : 0) || (b.joy > 0 ? 0.5 + Math.sin(time * 18) * 0.5 : 0), blink: b.blink < 0, joy: b.joy > 0, dizzy: b.dizzy > 0 });
     ctx.restore();
 
+  }
+
+  function drawName(ctx, s, p, i, frame) {
     const show = s.phase === 'ready' ? 1 : s.phase === 'play' ? 1 - (s.t - 60) / 30 : 0;
-    if (!frame.hub && show > 0 && names[i]) {
-      ctx.globalAlpha = Math.min(1, show);
-      label(ctx, own ? 'Ty' : names[i], x, y - 98 * size, SHADE[i], 21);
-      ctx.globalAlpha = 1;
-    }
+    if (show <= 0 || !names[i]) return;
+    ctx.globalAlpha = Math.min(1, show);
+    label(ctx, frame.slot === i ? 'Ty' : names[i], px(p.x), py(p.y) - 98 * (sizeOf(p) / 34), SHADE[i], 21);
+    ctx.globalAlpha = 1;
   }
 
   function drawBanner(ctx, s, dt) {
@@ -443,7 +547,7 @@ export function createView({ audio, calm }) {
     ctx.globalAlpha = 1;
   }
 
-  return { resize, event, draw };
+  return { resize, event, draw, look };
 }
 
 // ---------- rysunki ----------
@@ -566,13 +670,28 @@ function paintPenguin(g, i, { dx, dy, step, flap, blink, joy, dizzy }) {
 function paintSea(g, cam, halo) {
   const { left, right, top, bottom } = cam;
   const width = right - left;
+  const rand = seeded(77);
+  if (!cam.film) paintStill(g, cam, halo, rand);
+  // Góry lodowe na horyzoncie
+  for (let x = left - 40; x < right + 60;) {
+    const w = 90 + rand() * 190;
+    const h = 34 + rand() * 96;
+    berg(g, x, HORIZON + 5, w, h, rand, 0.9);
+    x += w * (0.7 + rand() * 0.7);
+  }
+  // Bliższe, z boku kadru
+  for (const [x, y, w, h] of [[left + width * 0.015, 384, 200, 158], [right - width * 0.155, 364, 224, 146], [left + width * 0.045, 760, 180, 100], [right - width * 0.105, 750, 190, 108]]) berg(g, x, y, w, h, rand, 1);
+}
+
+/** Niebo i woda bez karty graficznej. */
+function paintStill(g, { left, right, top, bottom }, halo, rand) {
+  const width = right - left;
   const sky = g.createLinearGradient(0, top, 0, HORIZON);
   sky.addColorStop(0, '#0d1c4d');
   sky.addColorStop(0.55, '#254a8e');
   sky.addColorStop(1, '#7fb4d8');
   g.fillStyle = sky;
   g.fillRect(left, top, width, HORIZON - top + 2);
-  const rand = seeded(77);
   for (let i = 0; i < 130; i++) {
     g.fillStyle = `rgba(255,255,255,${0.25 + rand() * 0.65})`;
     g.beginPath();
@@ -594,15 +713,6 @@ function paintSea(g, cam, halo) {
   g.fillStyle = sea;
   g.fillRect(left, HORIZON, width, bottom - HORIZON);
 
-  // Góry lodowe na horyzoncie
-  for (let x = left - 40; x < right + 60;) {
-    const w = 90 + rand() * 170;
-    const h = 28 + rand() * 78;
-    berg(g, x, HORIZON + 5, w, h, rand, 0.75);
-    x += w * (0.7 + rand() * 0.7);
-  }
-  // Bliższe, z boku kadru
-  for (const [x, y, w, h] of [[left + width * 0.02, 372, 190, 132], [right - width * 0.15, 352, 210, 118], [left + width * 0.05, 752, 170, 88], [right - width * 0.1, 742, 180, 96]]) berg(g, x, y, w, h, rand, 1);
 }
 
 function berg(g, x, y, w, h, rand, alpha) {
@@ -625,7 +735,13 @@ function berg(g, x, y, w, h, rand, alpha) {
   for (const [a, b] of peaks) g.lineTo(x + a, y + b);
   g.closePath();
   g.fill();
-  g.fillStyle = 'rgba(60,120,185,.32)';
+  // Ściany w cieniu i turkusowe światło u podstawy
+  const foot = g.createLinearGradient(0, y - h * 0.4, 0, y);
+  foot.addColorStop(0, 'rgba(70,220,230,0)');
+  foot.addColorStop(1, 'rgba(70,220,230,.45)');
+  g.fillStyle = foot;
+  g.fill();
+  g.fillStyle = 'rgba(38,92,164,.42)';
   for (let i = 1; i < peaks.length - 1; i++) {
     const [a, b] = peaks[i];
     g.beginPath();

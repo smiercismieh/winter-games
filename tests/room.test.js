@@ -265,10 +265,16 @@ test('jakość obrazu spada na słabym sprzęcie, ale nie na ekranie 30 Hz', () 
   feed(slow, 17);
   assert.equal(slow.level, 1);
   const capped = stage();
-  feed(capped, 33);
-  feed(capped, 33);
-  feed(capped, 33);
+  for (let i = 0; i < 8; i++) feed(capped, 33);
   assert.equal(capped.level, 0);
+  // Pomaga dopiero wyłączenie efektów na karcie graficznej
+  const weak = stage();
+  feed(weak, 40);
+  feed(weak, 38);
+  assert.equal(weak.level, 2);
+  feed(weak, 17);
+  feed(weak, 17);
+  assert.equal(weak.level, 2);
 });
 
 test('raport po meczu rozróżnia typowe przerwy od jednego zacięcia', async (t) => {

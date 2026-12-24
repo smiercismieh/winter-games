@@ -13,7 +13,7 @@ export const READY = 70;
 export const END = 130;
 export const STORM = 60 * 40; // po tym czasie śnieg zasypuje planszę od brzegów
 export const FILL_EVERY = 10;
-export const TARGET = 3;
+export const targetOf = (players) => (players > 2 ? 2 : 3);
 const PROTECT = 100;
 
 // Pola: '.' puste, '#' choinka, 'x' prezent, '%' zaspa, a dalej ulepszenia
@@ -253,7 +253,7 @@ export function step(s, inputs) {
       [s.best] = alive;
       s.score[s.best]++;
       out.push({ type: 'point', k: s.best, sure: true });
-      if (s.score[s.best] >= TARGET) {
+      if (s.score[s.best] >= targetOf(s.players.length)) {
         s.winner = s.best;
         out.push({ type: 'win', k: s.best, sure: true });
       }

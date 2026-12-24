@@ -1,4 +1,10 @@
-const QUALITY = [1, 0.75, 0.55];
+import { Cinema, Look } from './cinema.js';
+
+/** Kolejne poziomy jakości: rozdzielczość i to, czy działa etap filmowy. */
+const QUALITY = [{ res: 1, film: true }, { res: 0.72, film: true }, { res: 0.9, film: false }, { res: 0.6, film: false }];
+/** Safari kopiuje płótno na kartę graficzną wolno, więc scena ma tam ograniczoną liczbę pikseli. */
+const SLOW_COPY = /^((?!chrome|android).)*safari/i.test(globalThis.navigator?.userAgent ?? '');
+const COPY_LIMIT = 2.2e6;
 const SLOW_MS = 19.5; // poniżej ok. 51 klatek na sekundę
 const WINDOW = 75;
 
@@ -8,9 +14,15 @@ const WINDOW = 75;
  * Gdy urządzenie nie nadąża, zmniejsza się rozdzielczość płótna, nie płynność.
  */
 export class Stage {
-  constructor(canvas) {
+  /** screen: płótno WebGL z gotowym obrazem, ui: napisy nad nim. Bez nich gra rysuje wprost na canvas. */
+  constructor(canvas, screen = null, ui = null) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.ctx = canvas.getContext('2d');
+    this.screen = screen;
+    this.ui = ui;
+    this.uiCtx = ui?.getContext('2d');
+    this.cinema = screen && Cinema.create(screen);
+    this.plain = new Look();
     this.view = null;
     this.world = { w: 1200, h: 675 };
     this.region = () => ({ top: 0, bottom: innerHeight });
@@ -31,14 +43,28 @@ export class Stage {
 
   layout() {
     this.dirty = false;
-    const dpr = Math.min(2, devicePixelRatio || 1) * QUALITY[this.level];
+    const { res, film } = QUALITY[this.level];
+    this.film = film && !!this.cinema;
     const vw = innerWidth;
     const vh = innerHeight;
+    const sharp = Math.min(2, devicePixelRatio || 1);
+    let dpr = sharp * res;
+    if (this.film && SLOW_COPY) dpr = Math.min(dpr, Math.sqrt(COPY_LIMIT / (vw * vh)));
     const w = Math.round(vw * dpr);
     const h = Math.round(vh * dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
+    }
+    if (this.cinema) {
+      this.canvas.style.visibility = this.film ? 'hidden' : '';
+      this.screen.hidden = this.ui.hidden = !this.film;
+      if (this.film) {
+        this.cinema.resize(w, h);
+        this.uiScale = Math.max(1, sharp / dpr); // napisy zostają ostre nawet przy mniejszej scenie
+        const [uw, uh] = [Math.round(w * this.uiScale), Math.round(h * this.uiScale)];
+        if (this.ui.width !== uw || this.ui.height !== uh) { this.ui.width = uw; this.ui.height = uh; }
+      }
     }
     const { top, bottom } = this.region();
     const rh = Math.max(120, bottom - top);
@@ -46,7 +72,7 @@ export class Stage {
     const ox = (vw - this.world.w * scale) / 2;
     const oy = top + (rh - this.world.h * scale) * 0.75; // nadmiar wysokości oddajemy niebu
     this.cam = {
-      px: scale * dpr, x: ox * dpr, y: oy * dpr, w, h,
+      film: this.film, px: scale * dpr, x: ox * dpr, y: oy * dpr, w, h,
       left: -ox / scale, right: (vw - ox) / scale, top: -oy / scale, bottom: (vh - oy) / scale,
     };
     // Napisy z wynikiem trzymają się boiska, nie krawędzi okna
@@ -65,9 +91,14 @@ export class Stage {
     this.samples = [];
     this.fps = Math.round(1000 / median);
     if (this.trial) {
-      // Niższa jakość nic nie dała (np. ekran 30 Hz albo tryb oszczędzania): wracamy do ładnego obrazu.
-      if (median > this.trial.before * 0.88) { this.setLevel(this.trial.from); this.locked = true; }
-      this.trial = null;
+      if (median <= this.trial.before * 0.88) this.trial = null;
+      else if (this.level < QUALITY.length - 1) this.setLevel(this.level + 1);
+      else {
+        // Żaden poziom nic nie dał (np. ekran 30 Hz albo tryb oszczędzania): wracamy do ładnego obrazu.
+        this.setLevel(this.trial.from);
+        this.locked = true;
+        this.trial = null;
+      }
     } else if (!this.locked && median > SLOW_MS && this.level < QUALITY.length - 1) {
       this.trial = { from: this.level, before: median };
       this.setLevel(this.level + 1);
@@ -81,8 +112,26 @@ export class Stage {
 
   draw(state, frame) {
     if (this.dirty) this.layout();
-    const { ctx, cam } = this;
+    const { ctx, cam, uiCtx } = this;
+    const look = this.view.look ?? this.plain;
+    look.begin(frame.dt);
+    if (!this.film) {
+      const [sx, sy] = look.sway;
+      ctx.setTransform(cam.px, 0, 0, cam.px, cam.x + sx * cam.px, cam.y + sy * cam.px);
+      this.view.draw(ctx, state, { ...frame, cam, ui: ctx });
+      return;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cam.w, cam.h);
     ctx.setTransform(cam.px, 0, 0, cam.px, cam.x, cam.y);
-    this.view.draw(ctx, state, { ...frame, cam });
+    // Napisy idą na osobną warstwę, więc światła sceny ich nie przyciemniają
+    uiCtx.setTransform(1, 0, 0, 1, 0, 0);
+    uiCtx.clearRect(0, 0, this.ui.width, this.ui.height);
+    const { x, y, zoom, sx, sy } = this.cinema.lens(look, cam, cam.w, cam.h);
+    const u = this.uiScale;
+    const k = cam.px * zoom * u;
+    uiCtx.setTransform(k, 0, 0, k, (x + (cam.x - x - sx * cam.px) * zoom) * u, (y + (cam.y - y - sy * cam.px) * zoom) * u);
+    this.view.draw(ctx, state, { ...frame, cam, ui: uiCtx });
+    if (!this.cinema.render(this.canvas, look, cam)) this.setLevel(QUALITY.findIndex((q) => !q.film)); // karta graficzna odpadła
   }
 }

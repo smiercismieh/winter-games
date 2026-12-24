@@ -1,8 +1,9 @@
 // Siatkogluty: rysowanie i dźwięk. Nie zmienia stanu gry, tylko go pokazuje.
-import { Particles, Spring, glowSprite } from '/core/fx.js';
+import { Look } from '/core/cinema.js';
+import { Fireworks, NearSnow, Particles, Spring, glowSprite, rgb, ribbon } from '/core/fx.js';
 import { BALL_R, GROUND, HOME, MAX_TOUCHES, NET, RUN_V, WORLD } from './sim.js';
 import { ballSprite } from './ball.js';
-import { paintScene } from './scene.js';
+import { chimneys, paintScene, villageLights } from './scene.js';
 
 const SKINS = [
   { light: '#ff9aa8', base: '#ee4a63', dark: '#a81f3d', line: '#7d1230', hat: '#1f8a5b', hatDark: '#12603f', confetti: ['#ee4a63', '#ff9aa8', '#ffc44d', '#ffffff'] },
@@ -10,6 +11,12 @@ const SKINS = [
 ];
 const BULBS = ['#ffd36b', '#ff7d7d', '#8fe3ff', '#9df0b0'];
 const TAU = Math.PI * 2;
+const VILLAGE = villageLights(WORLD.w, GROUND);
+const SMOKE = chimneys(WORLD.w, GROUND);
+const GLOW = SKINS.map((s) => rgb(s.base));
+const BULB_GLOW = BULBS.map(rgb);
+const SKIN_FLASH = [[1.3, 0.62, 0.6], [0.55, 1.25, 1.15]];
+const ICE = GROUND + 15; // tu zaczyna się tafla z odbiciami
 
 export function createView({ audio, calm }) {
   const back = document.createElement('canvas');
@@ -21,12 +28,18 @@ export function createView({ audio, calm }) {
     squash: new Spring(320, 15), lean: new Spring(140, 14), hat: new Spring(90, 7),
     blink: 2 + Math.random() * 3, mood: 0, moodT: 0, pvx: 0,
   }));
+  const near = new NearSnow(13);
+  const works = new Fireworks();
+  const look = new Look({
+    sky: 'dusk', horizon: GROUND - 144, sun: [1086, 146, 27, 1], ambient: [0.62, 0.6, 0.84], bloom: 0.62, threshold: 1, glint: 1.5,
+    mist: [GROUND - 250, GROUND - 30, 0.5, 0.05], mistColor: [0.72, 0.62, 0.9], shadows: [0.012, 0.004, 0.05], highlights: [0.03, 0.008, -0.02], saturation: 1.12, contrast: 1.07, vignette: 0.42,
+  });
   let flakes = [];
   let ballAngle = 0;
   let ballSquash = 0;
   let ballNormal = 0;
   let trail = [];
-  let shake = 0;
+  let winner = null;
   let flash = null;
   let note = null;
   let netWobble = 0;
@@ -63,6 +76,8 @@ export function createView({ audio, calm }) {
         faces[e.k].hat.v += e.nx * 9 + 4;
         ballSquash = 1;
         ballNormal = Math.atan2(e.ny, e.nx);
+        look.flash(e.x, e.y, 210, SKIN_FLASH[e.k], e.air ? 1.5 : 1, 0.28);
+        if (e.air) { look.wave(e.x, e.y, 0.8, 190); look.jolt(0.3); look.punch(0.025, e.x, e.y); }
         fx.burst(9, { x: e.x, y: e.y, angle: ballNormal, spread: 2.4, speed: 260, g: 500, size: 6, life: 0.45, colors: ['#ffffff', SKINS[e.k].light] });
         audio.tone({ freq: (e.k ? 250 : 215) * (e.air ? 1.25 : 1), to: 105, dur: 0.17, type: 'triangle', gain: 0.5, pan });
         audio.noise({ freq: 1500, dur: 0.05, gain: 0.16, pan });
@@ -73,11 +88,15 @@ export function createView({ audio, calm }) {
         break;
       case 'net':
         netWobble = 1;
+        look.flash(NET.x, NET.top, 160, [1.2, 0.7, 0.7], 1, 0.3);
         fx.burst(8, { x: e.x, y: NET.top - 8, spread: 2.6, speed: 150, g: 520, size: 5, life: 0.6 });
         audio.bell(523, 0, 0.1, 0.4);
         break;
       case 'ground':
-        shake = calm ? 0 : 1;
+        look.jolt(0.75);
+        look.wave(e.x, GROUND - 6, 1.3, 330);
+        look.flash(e.x, GROUND - 20, 300, [1, 0.92, 0.8], 1.1, 0.4);
+        fx.burst(26, { x: e.x, y: GROUND - 2, spread: 1.1, speed: 620, g: 1100, size: 7, life: 0.9, colors: ['#ffffff', '#d8e4fb'] });
         fx.burst(30, { x: e.x, y: GROUND - 4, spread: 2.7, speed: 430, g: 900, size: 10, life: 0.8, colors: ['#ffffff', '#e6edfb', '#cbd8f1'] });
         audio.noise({ freq: 260, dur: 0.24, gain: 0.5, type: 'lowpass', pan });
         audio.tone({ freq: 130, to: 45, dur: 0.22, gain: 0.5, pan });
@@ -93,6 +112,7 @@ export function createView({ audio, calm }) {
         setMood(1 - e.k, -1);
         flash = { side: e.k, t: 0 };
         if (e.why === 'touches') note = { text: 'Za dużo odbić!', side: 1 - e.k, t: 0 };
+        look.flash(HOME[e.k], GROUND - 160, 560, GLOW[e.k], 0.9, 1);
         confetti(e.k, calm ? 8 : 26);
         [659, 784].forEach((f, i) => audio.bell(f * (e.k ? 1.122 : 1), 0.08 + i * 0.11, 0.17));
         break;
@@ -101,6 +121,8 @@ export function createView({ audio, calm }) {
         faces[e.k].moodT = 99;
         faces[1 - e.k].moodT = 99;
         confetti(e.k, calm ? 20 : 130);
+        winner = e.k;
+        works.start(calm ? 3 : 14, SKINS[e.k].confetti, { l: 160, r: WORLD.w - 160, t: 70, b: 300, floor: GROUND - 60 });
         // Refren „Jingle Bells” (domena publiczna)
         [[659, 0], [659, 1], [659, 2], [659, 4], [659, 5], [659, 6], [659, 8], [784, 9], [523, 10], [587, 11], [659, 12]]
           .forEach(([f, beat]) => audio.bell(f, 0.45 + beat * 0.17, 0.2, 0.6));
@@ -121,7 +143,6 @@ export function createView({ audio, calm }) {
   function update(state, dt) {
     fx.update(dt);
     serveAge += dt;
-    shake = Math.max(0, shake - dt * 4);
     netWobble = Math.max(0, netWobble - dt * 2.5);
     ballSquash = Math.max(0, ballSquash - dt * 7);
     ballAngle += (state.ball.vx / BALL_R) * dt * 0.8;
@@ -138,28 +159,66 @@ export function createView({ audio, calm }) {
       if (f.moodT > 0 && (f.moodT -= dt) <= 0) f.mood = 0;
     });
     trail.push({ x: state.ball.x, y: state.ball.y });
-    if (trail.length > 12) trail.shift();
+    if (trail.length > 16) trail.shift();
+    works.update(dt, (x, y, color) => {
+      look.flash(x, y, 620, rgb(color), 0.9, 0.7);
+      audio.noise({ freq: 260, dur: 0.5, gain: 0.2, type: 'lowpass', pan: (x / WORLD.w) * 2 - 1 });
+      audio.noise({ freq: 3800, dur: 0.5, gain: 0.05, delay: 0.12, attack: 0.1 });
+    });
+    if (winner !== null) look.follow(state.blobs[winner].x, GROUND - 190, 1.22);
+    if (dt > 0 && !calm) for (const c of SMOKE) if (Math.random() < dt * 2.4) fx.add({ x: c.x, y: c.y, vx: 7 + Math.random() * 9, vy: -17 * c.s, size: (5 + Math.random() * 5) * c.s, life: 3.4, color: 'rgba(226,206,228,.3)' });
   }
 
-  function draw(ctx, state, { dt, time, cam, hub }) {
+  /** Światła na tę klatkę: girlanda, okna wsi, choinka i sami gracze. */
+  function lightUp(state, time) {
+    for (let i = 0; i < 9; i++) {
+      const p = garlandPoint((i + 0.5) / 9, time);
+      const party = flash && flash.side === (i < 4.5 ? 0 : 1) ? 0.5 + 0.5 * Math.sin(flash.t * 26 + i * 2) : 0;
+      look.light(p.x, p.y + 14, 250 + party * 120, BULB_GLOW[i % 4], 0.5 + party * 0.6);
+    }
+    VILLAGE.forEach(([x, y, r, k], i) => look.light(x, y, r, [1.3, 0.74, 0.34], 0.62 * k * (calm ? 1 : 0.92 + 0.08 * Math.sin(time * (3 + i) + i * 2))));
+    state.blobs.forEach((b, i) => look.light(b.x, b.y - 40, 270, GLOW[i], 0.3));
+    const speed = Math.hypot(state.ball.vx, state.ball.vy);
+    look.light(state.ball.x, state.ball.y, 200 + Math.min(130, speed * 0.08), [1.1, 0.95, 0.8], 0.24 + Math.min(0.34, speed / 4200));
+  }
+
+  function draw(ctx, state, { dt, time, cam, hub, ui }) {
     update(state, dt);
+    lightUp(state, time);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(back, 0, 0);
     ctx.restore();
-    if (shake > 0) ctx.translate(Math.sin(time * 71) * shake * 5, Math.cos(time * 83) * shake * 4);
-
+    works.draw(ctx);
     drawGarland(ctx, time);
     drawFlakes(ctx, cam, dt, time, false);
+    drawMirror(ctx, state, time, cam);
     drawShadows(ctx, state);
     drawNet(ctx, time);
     state.blobs.forEach((b, i) => drawBlob(ctx, b, i, state, time));
     drawBall(ctx, state, time);
     fx.draw(ctx);
-    if (!hub) drawTouches(ctx, state);
+    if (!hub) drawTouches(ui, state);
     drawFlakes(ctx, cam, dt, time, true);
-    if (!hub) drawOffscreen(ctx, state.ball, cam);
-    if (note) drawNote(ctx);
+    near.draw(ctx, cam, calm ? dt * 0.4 : dt, time, 40);
+    if (!hub) drawOffscreen(ui, state.ball, cam);
+    if (note) drawNote(ui);
+  }
+
+  /** Odbicia w tafli przed boiskiem. */
+  function drawMirror(ctx, state, time, cam) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cam.left, ICE + 3, cam.right - cam.left, cam.bottom - ICE);
+    ctx.clip();
+    ctx.translate(0, ICE * 2 - 6);
+    ctx.scale(1, -1);
+    ctx.globalAlpha = 0.34;
+    drawNet(ctx, time);
+    state.blobs.forEach((b, i) => { ctx.globalAlpha = 0.42; drawBlob(ctx, b, i, state, time, 0.42); });
+    ctx.globalAlpha = 0.4;
+    ctx.drawImage(ballSprite(), state.ball.x - BALL_R, state.ball.y - BALL_R, BALL_R * 2, BALL_R * 2);
+    ctx.restore();
   }
 
   // ---------- elementy sceny ----------
@@ -223,7 +282,7 @@ export function createView({ audio, calm }) {
   function drawShadows(ctx, state) {
     const spot = (x, h, r) => {
       const k = Math.max(0.25, 1 - h / 620);
-      ctx.fillStyle = `rgba(48,66,122,${0.36 * k})`;
+      ctx.fillStyle = `rgba(24,32,88,${0.5 * k})`;
       ctx.beginPath();
       ctx.ellipse(x, GROUND + 7, r * (0.6 + 0.4 * k), 8 * k + 1, 0, 0, TAU);
       ctx.fill();
@@ -290,7 +349,7 @@ export function createView({ audio, calm }) {
     ctx.closePath();
   }
 
-  function drawBlob(ctx, b, i, state, time) {
+  function drawBlob(ctx, b, i, state, time, alpha = 1) {
     const s = SKINS[i];
     const f = faces[i];
     const breathe = Math.sin(time * 2.2 + i * 2) * 0.012;
@@ -303,37 +362,75 @@ export function createView({ audio, calm }) {
     ctx.transform(1, 0, -f.lean.value * 0.09, 1, 0, 0);
     ctx.scale(sx, sy);
 
+    // Galaretka: ciemniejsza przy brzegu, podświetlona od spodu
     blobPath(ctx);
-    const body = ctx.createRadialGradient(-13, -96, 6, 0, -52, 92);
-    body.addColorStop(0, s.light);
-    body.addColorStop(0.42, s.base);
-    body.addColorStop(1, s.dark);
+    const body = ctx.createLinearGradient(0, -126, 0, 0);
+    body.addColorStop(0, s.base);
+    body.addColorStop(0.5, s.dark);
+    body.addColorStop(0.74, s.base);
+    body.addColorStop(1, s.light);
     ctx.fillStyle = body;
     ctx.fill();
-
     ctx.save();
     ctx.clip();
-    // Galaretka: światło przechodzi przez spód
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.38;
-    ctx.drawImage(skinGlow[i], -34, -56, 92, 74);
-    ctx.globalAlpha = 0.1;
-    ctx.fillStyle = '#ffd9b0';
-    ctx.beginPath();
-    ctx.ellipse(44, -52, 14, 62, 0.14, 0, TAU);
-    ctx.fill();
+    ctx.globalAlpha = 0.5 * alpha;
+    ctx.drawImage(skinGlow[i], -58, -62, 116, 92);
+    ctx.globalAlpha = 0.42 * alpha;
+    ctx.drawImage(skinGlow[i], -52, -142, 84, 84);
+    // Pęcherzyki powoli płyną w górę
+    ctx.fillStyle = s.light;
+    for (let j = 0; j < 7; j++) {
+      const k = (time * (0.06 + j * 0.011) + j * 0.37) % 1;
+      const w = 34 - k * 14;
+      ctx.globalAlpha = 0.5 * Math.sin(k * Math.PI) * alpha;
+      ctx.beginPath();
+      ctx.arc(Math.sin(j * 2.6 + time * 0.5) * w, -8 - k * 104, 2.2 + (j % 3) * 1.7, 0, TAU);
+      ctx.fill();
+    }
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
+    // Grubość ścianki: cień przy brzegu i jasny kontur od środka
+    ctx.globalAlpha = 0.34 * alpha;
+    ctx.strokeStyle = s.line;
+    ctx.lineWidth = 19;
+    blobPath(ctx);
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.55 * alpha;
+    const rim = ctx.createLinearGradient(-50, 0, 50, 0);
+    rim.addColorStop(0, s.light);
+    rim.addColorStop(0.35, 'rgba(255,255,255,0)');
+    rim.addColorStop(0.72, 'rgba(255,190,130,0)');
+    rim.addColorStop(1, '#ffc59a');
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 8;
+    blobPath(ctx);
+    ctx.stroke();
     ctx.restore();
 
+    ctx.globalAlpha = 0.85 * alpha;
     blobPath(ctx);
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.2;
     ctx.strokeStyle = s.line;
     ctx.stroke();
+    ctx.globalAlpha = alpha;
 
-    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    // Mokry połysk: długi refleks i dwa ostre odblaski
+    const shine = ctx.createLinearGradient(-38, -96, -24, -18);
+    shine.addColorStop(0, 'rgba(255,255,255,.95)');
+    shine.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = shine;
     ctx.beginPath();
-    ctx.ellipse(-30, -50, 4.5, 15, 0.16, 0, TAU);
+    ctx.moveTo(-29, -104);
+    ctx.bezierCurveTo(-34, -86, -43, -62, -42, -34);
+    ctx.bezierCurveTo(-41, -20, -37, -16, -35, -26);
+    ctx.bezierCurveTo(-36, -52, -30, -76, -23, -98);
+    ctx.quadraticCurveTo(-25, -108, -29, -104);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.beginPath();
+    ctx.ellipse(34, -30, 3.4, 9, 0.12, 0, TAU);
+    ctx.ellipse(31, -48, 2, 3.4, 0.2, 0, TAU);
     ctx.fill();
 
     drawFace(ctx, b, i, state, f, s);
@@ -459,15 +556,9 @@ export function createView({ audio, calm }) {
     const waiting = state.phase === 'serve';
 
     if (speed > 500) {
-      trail.forEach((p, i) => {
-        const k = i / trail.length;
-        ctx.globalAlpha = k * 0.13;
-        ctx.fillStyle = '#fff';
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, BALL_R * (0.35 + k * 0.6), 0, TAU);
-        ctx.fill();
-      });
-      ctx.globalAlpha = 1;
+      const heat = Math.min(1, (speed - 500) / 900);
+      ribbon(ctx, trail, BALL_R, [['#7f6bff', 0.95, 0.1 + heat * 0.12], ['#ff8a5c', 0.7, 0.12 + heat * 0.24], ['#fff0c4', 0.34, 0.16 + heat * 0.36]]);
+      if (heat > 0.5 && !calm && Math.random() < heat * 0.6) fx.add({ x: ball.x + (Math.random() - 0.5) * 50, y: ball.y + (Math.random() - 0.5) * 50, vx: -ball.vx * 0.08, vy: -ball.vy * 0.08, g: 260, size: 4.5, life: 0.5, color: ['#ffd27a', '#ff9a5c', '#ffffff'][(Math.random() * 3) | 0] });
     }
 
     ctx.save();
@@ -566,5 +657,5 @@ export function createView({ audio, calm }) {
     ctx.restore();
   }
 
-  return { resize, event, draw };
+  return { resize, event, draw, look };
 }
