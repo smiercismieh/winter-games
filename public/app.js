@@ -1,7 +1,10 @@
 import { TICK_RATE } from '/shared/constants.js';
 import { GameAudio, silentAudio } from '/core/audio.js';
 import { Connection } from '/core/connection.js';
+import { BarHider, canFullscreen, enterFullscreen, isTouch, needsHomeScreen } from '/core/fullscreen.js';
+import { blockGestures } from '/core/gestures.js';
 import { Input } from '/core/input.js';
+import { LinkMeter } from '/core/link.js';
 import { setupNav } from '/core/nav.js';
 import { LocalSession, NetSession } from '/core/session.js';
 import { Stage } from '/core/stage.js';
@@ -31,6 +34,7 @@ function h(tag, props = {}, ...children) {
 const stage = new Stage($('#stage'));
 const input = new Input();
 const audio = new GameAudio(store.get('muted') === '1');
+const bar = new BarHider($('#swipe'));
 
 const info = await fetch('/api/info').then((r) => r.json());
 const games = info.games;
@@ -40,9 +44,11 @@ const app = {
   lobby: { players: [null, null], proposal: null, match: null, seat: null },
   online: false,
   joined: false,
+  version: null,
+  stale: false, // serwer ma nowszą wersję gry niż ta strona
   replaced: false,
   play: null, // { mode: 'solo' | 'duo' | 'net', game, session, names, seat, ... }
-  ask: store.get('name') ? null : 'name', // okno otwarte przez gracza: name | level
+  ask: store.get('name') ? null : 'name', // okno otwarte przez gracza: name | level | install
   attract: null,
 };
 
@@ -120,18 +126,21 @@ async function beginPlay({ mode, game, level = 1, seat = 0, id = null }) {
   renderHelp(game, mode);
   document.querySelectorAll('.side .score').forEach((el) => { el.textContent = '0'; });
   stage.show(view, mod.sim.WORLD);
+  bar.start();
   document.activeElement?.blur();
   render();
   if (mode === 'net') conn.send({ t: 'loaded', id });
 }
 
 function endPlay() {
+  if (app.stale) { location.reload(); return; }
   app.play = null;
   input.stop();
   document.body.dataset.screen = 'hub';
   document.body.classList.remove('playing');
   $('#hub').hidden = false;
   $('#game').hidden = true;
+  bar.stop();
   render();
   startAttract();
   focusFirst($('#actions'));
@@ -168,6 +177,7 @@ let lastFrame = performance.now();
 let time = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  stage.measure(now - lastFrame);
   const ms = Math.min(100, now - lastFrame);
   lastFrame = now;
   time += ms / 1000;
@@ -214,6 +224,23 @@ function updateHud(p, now) {
   if (status === 'over' && !p.showResult && now - p.overAt > 1900) { p.showResult = true; render(); }
 }
 
+// ---------- stan połączenia ----------
+
+const linkText = () => {
+  const fps = `${stage.fps} kl./s`;
+  return app.play?.mode === 'net' ? `Opóźnienie ${Math.round(meter.rtt)} ms, najgorsze ${Math.round(meter.worst)} ms, ${fps}` : `Płynność: ${fps}`;
+};
+
+function toggleLink() {
+  $('#net').hidden = !$('#net').hidden;
+  $('#net').textContent = linkText();
+}
+
+setInterval(() => {
+  if (app.play?.mode === 'net' && app.online) meter.tick(stage.fps);
+  if (!$('#net').hidden) $('#net').textContent = linkText();
+}, 1000);
+
 // ---------- widok menu ----------
 
 function renderHub() {
@@ -236,7 +263,8 @@ function renderHub() {
       : button(`Zagraj z: ${other.name}`, () => { audio.ui(); conn.send({ t: 'propose', game: g.id }); }, true));
   }
   buttons.push(button('Zagraj solo', () => { audio.ui(); app.ask = 'level'; render(); }, !other?.online));
-  if (!matchMedia('(pointer: coarse)').matches) buttons.push(button('Dwie osoby, jedna klawiatura', () => { audio.ui(); beginPlay({ mode: 'duo', game: g }); }));
+  if (!isTouch) buttons.push(button('Dwie osoby, jedna klawiatura', () => { audio.ui(); beginPlay({ mode: 'duo', game: g }); }));
+  if (needsHomeScreen) buttons.push(button('Pełny ekran', () => { app.ask = 'install'; render(); }));
   keepFocus($('#actions'), buttons);
 
   keepFocus($('#room'), roomContent());
@@ -309,6 +337,13 @@ function currentDialog() {
     const pick = (level) => () => { store.set('level', level); audio.ui(); beginPlay({ mode: 'solo', game: app.selected, level }); };
     return { title: 'Zagraj solo', text: 'Jak dobry ma być bot?', acts: LEVELS.map((l, i) => [l, pick(i)]), focus: last, plain: true, esc: closeAsk };
   }
+  if (app.ask === 'install') {
+    return {
+      title: 'Gra bez paska adresu',
+      list: ['Dotknij „Udostępnij” (kwadrat ze strzałką). Jeśli go nie widać, jest w menu z trzema kropkami.', 'Wybierz „Do ekranu początkowego”.', 'Uruchom grę z nowej ikony GORLICJADA.'],
+      acts: [['Rozumiem', closeAsk]], esc: closeAsk,
+    };
+  }
   if (!p) return null;
 
   const { status, winner, score } = p.session.info;
@@ -339,11 +374,11 @@ function currentDialog() {
 
 function pauseDialog(text) {
   return {
-    title: 'Pauza', text, esc: resumePlay,
+    title: 'Pauza', text, note: linkText(), esc: resumePlay,
     acts: [
       ['Graj dalej', resumePlay],
       [audio.muted ? 'Włącz dźwięk' : 'Wycisz dźwięk', toggleSound],
-      document.fullscreenEnabled && [document.fullscreenElement ? 'Zamknij pełny ekran' : 'Pełny ekran', toggleFullscreen],
+      canFullscreen && [document.fullscreenElement ? 'Zamknij pełny ekran' : 'Pełny ekran', toggleFullscreen],
       ['Wróć do menu', leavePlay],
     ].filter(Boolean),
   };
@@ -379,6 +414,8 @@ function renderDialog() {
     h('h3', { id: 'dlg-title' }, dialog.title),
     dialog.result && h('div', { class: 'result' }, dialog.result.join(' : ')),
     dialog.text && h('p', {}, dialog.text),
+    dialog.list && h('ol', {}, ...dialog.list.map((x) => h('li', {}, x))),
+    dialog.note && h('p', { class: 'net' }, dialog.note),
     field && h('label', {}, dialog.input.label, field),
     h('div', { class: 'acts' }, ...acts));
   box.replaceChildren(card);
@@ -414,17 +451,22 @@ function toggleSound() {
 let leavingFullscreen = false;
 function toggleFullscreen() {
   if (document.fullscreenElement) { leavingFullscreen = true; document.exitFullscreen(); }
-  else document.documentElement.requestFullscreen?.().catch(() => toast('Przeglądarka nie pozwala na pełny ekran.'));
+  else enterFullscreen().catch(() => toast('Przeglądarka nie pozwala na pełny ekran.'));
 }
 
 // ---------- pomocnicze ----------
 
 function button(label, run, primary = false) {
-  return h('button', { class: `btn${primary ? ' primary' : ''}`, type: 'button', onclick: run }, label);
+  // Na telefonie i tablecie pierwsze dotknięcie przycisku włącza pełny ekran, jeśli system na to pozwala.
+  const onclick = () => {
+    if (isTouch && !/ekran|menu/i.test(label)) enterFullscreen().catch(() => {});
+    run();
+  };
+  return h('button', { class: `btn${primary ? ' primary' : ''}`, type: 'button', onclick }, label);
 }
 
 function focusFirst(root) {
-  if (matchMedia('(pointer: coarse)').matches) return;
+  if (isTouch) return;
   root.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
 }
 
@@ -459,6 +501,7 @@ function render() {
 
 // ---------- serwer ----------
 
+const meter = new LinkMeter((m) => conn.send(m));
 const conn = new Connection({
   hello: () => store.get('name') && { token: store.get('token'), name: store.get('name') },
   onStatus: (online) => {
@@ -473,6 +516,9 @@ const conn = new Connection({
       case 'welcome':
         store.set('token', msg.token);
         app.joined = true;
+        if (app.version && msg.v !== app.version) app.stale = true;
+        app.version = msg.v;
+        if (app.stale && p?.mode !== 'solo' && p?.mode !== 'duo') location.reload();
         break;
       case 'lobby': {
         const before = app.lobby;
@@ -493,6 +539,12 @@ const conn = new Connection({
         break;
       case 's':
         if (p?.mode === 'net') p.session.receive(msg);
+        break;
+      case 'o':
+        if (p?.mode === 'net') p.session.opponent(msg.k, msg.b);
+        break;
+      case 'p':
+        meter.receive(msg.x);
         break;
       case 'stop':
         if (p?.mode === 'net') endPlay();
@@ -521,6 +573,7 @@ addEventListener('keydown', (e) => {
   } else if (typing) {
     return;
   } else if (e.code === 'KeyP' && app.play && !dialog) pausePlay();
+  else if (e.code === 'KeyI') toggleLink();
   else if (e.code === 'KeyM') toggleSound();
   else if (e.code === 'KeyF') toggleFullscreen();
 });
@@ -533,7 +586,7 @@ document.addEventListener('fullscreenchange', () => {
   leavingFullscreen = false;
   render();
 });
-addEventListener('contextmenu', (e) => { if (app.play) e.preventDefault(); });
+blockGestures();
 
 render();
 if (!dialog) focusFirst($('#actions'));

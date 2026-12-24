@@ -99,7 +99,7 @@ try {
   log('dwie osoby na jednej klawiaturze');
 
   // Drugi gracz dołącza i gramy po sieci
-  const b = await open('Brat', { viewport: { width: 1280, height: 720 } });
+  const b = await open('Brat', { viewport: { width: 1512, height: 830 } }); // MacBook z paskiem przeglądarki
   await a.waitForFunction(() => window.__app.lobby.players.every((p) => p?.online));
   await a.waitForTimeout(600);
   await shot(a, '05-menu-we-dwoje');
@@ -201,10 +201,28 @@ try {
   await status(c, 'playing');
   await c.waitForTimeout(600);
   await shot(c, '13-telefon-gra');
+  // Gesty systemowe: stuknięcia i przytrzymanie nie mogą powiększać ani zaznaczać, a przyciski mają działać
+  const gestures = await c.evaluate(() => {
+    const blocked = (sel, type) => {
+      const el = document.querySelector(sel);
+      const touch = new Touch({ identifier: 1, target: el, clientX: 5, clientY: 5 });
+      return !el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: [touch], targetTouches: [touch], changedTouches: [touch] }));
+    };
+    const css = (sel) => { const s = getComputedStyle(document.querySelector(sel)); return [s.touchAction, s.userSelect || s.webkitUserSelect]; };
+    return {
+      canvas: blocked('#stage', 'touchstart'), pad: blocked('.touch-key', 'touchstart'), end: blocked('.touch-key', 'touchend'), pause: blocked('#pause-btn', 'touchstart'),
+      css: [css('#stage'), css('.touch-pad')],
+      menu: !document.querySelector('#stage').dispatchEvent(new Event('contextmenu', { bubbles: true, cancelable: true })),
+    };
+  });
+  assert.deepEqual(gestures, { canvas: true, pad: true, end: true, pause: false, css: [['none', 'none'], ['none', 'none']], menu: true });
+  await c.locator('.touch-actions .touch-key').first().tap();
+  await c.locator('.touch-actions .touch-key').first().tap();
+  assert.equal(await c.evaluate(() => visualViewport.scale), 1);
   await c.setViewportSize({ width: 390, height: 844 });
   await c.waitForTimeout(300);
   await shot(c, '14-telefon-pion');
-  log('telefon');
+  log('telefon i gesty systemowe');
 
   assert.deepEqual(errors, []);
   console.log(`\nWszystko działa. Zrzuty: ${out}`);

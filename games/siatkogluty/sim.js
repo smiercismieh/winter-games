@@ -1,9 +1,11 @@
 // Siatkogluty: czysta symulacja. Bez DOM, bez zegara, bez Math.random.
 import { BTN } from '../../shared/constants.js';
 
-export const WORLD = { w: 1200, h: 675 };
-export const GROUND = 596;
-export const NET = { x: 600, top: 306, r: 9 };
+// margin: miejsce na słupy po bokach, zawsze widoczne w kadrze
+export const WORLD = { w: 1360, h: 800, margin: 46 };
+export const GROUND = 716;
+export const NET = { x: WORLD.w / 2, top: GROUND - 290, r: 9 };
+export const HOME = [WORLD.w / 4, (WORLD.w * 3) / 4];
 export const BALL_R = 44;
 export const BLOB = { headR: 35, bodyR: 46, headY: 91, bodyY: 46, h: 126 };
 export const WIN_SCORE = 11;
@@ -13,15 +15,15 @@ const JUMP = BTN.up | BTN.a;
 const SUB = 4; // podkroki fizyki na tick
 const DT = 1 / 60 / SUB;
 const BALL_G = 2000;
-const HIT_V = 1240;
-const RUN_V = 460;
+const HIT_V = 1300;
+export const RUN_V = 505;
 const JUMP_V = 1500;
 const G_HOLD = 3300;
 const G_FREE = 6200;
 const TOUCH_GAP = 12; // ticki, w których kolejne zetknięcie to wciąż to samo odbicie
 const DEAD_TICKS = 85;
 const GHOST_TICKS = 24; // piłka po pojawieniu się chwilę nie koliduje
-export const SERVE_Y = 262;
+export const SERVE_Y = GROUND - 334;
 
 const LIMITS = [
   [BLOB.bodyR, NET.x - NET.r - BLOB.bodyR],
@@ -40,10 +42,10 @@ export function create(seed = 1) {
     touches: [0, 0],
     lastTouch: [-99, -99],
     blobs: [
-      { x: 300, y: GROUND, vx: 0, vy: 0 },
-      { x: 900, y: GROUND, vx: 0, vy: 0 },
+      { x: HOME[0], y: GROUND, vx: 0, vy: 0 },
+      { x: HOME[1], y: GROUND, vx: 0, vy: 0 },
     ],
-    ball: { x: server ? 900 : 300, y: SERVE_Y, vx: 0, vy: 0 },
+    ball: { x: HOME[server], y: SERVE_Y, vx: 0, vy: 0 },
   };
 }
 
@@ -58,7 +60,7 @@ export function step(s, inputs) {
     s.phase = 'serve';
     s.timer = GHOST_TICKS;
     s.touches = [0, 0];
-    s.ball = { x: s.server ? 900 : 300, y: SERVE_Y, vx: 0, vy: 0 };
+    s.ball = { x: HOME[s.server], y: SERVE_Y, vx: 0, vy: 0 };
     events.push({ type: 'serve', k: s.server });
   } else if (s.phase === 'serve' && s.timer > 0) {
     s.timer--;

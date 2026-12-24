@@ -5,13 +5,17 @@ import { Match } from '../shared/match.js';
 const MAX_BUFFERED_INPUTS = 120;
 const SILENCE_TICKS = 20; // po tylu tickach bez wejścia uznajemy, że gracz nic nie wciska
 const MAX_CATCHUP = 15;
+const CLOGGED_TICKS = 18; // tyle niepotwierdzonych migawek oznacza zator w sieci
+const CLOGGED_EVERY = 6; // wtedy wysyłamy co szóstą, żeby kolejka się rozładowała
 
 /**
  * Jeden serwer = jeden pokój = dwa miejsca. Pokój trzyma lobby, propozycję gry i mecz.
  * Serwer jest jedynym źródłem prawdy o stanie meczu.
  */
 export class Room {
-  constructor({ games, tally, loadSim, now = () => performance.now() }) {
+  constructor({ games, tally, loadSim, now = () => performance.now(), log = () => {}, version = '' }) {
+    this.log = log;
+    this.version = version;
     this.games = games;
     this.tally = tally;
     this.loadSim = loadSim;
@@ -38,7 +42,12 @@ export class Room {
     this.seats[seat].client = null;
     if (this.proposal?.by === seat) this.proposal = null;
     if (this.session) this.hold(seat);
-    else this.seats[seat] = null;
+    else {
+      this.seats[seat] = null;
+      // Zwolniło się imię, np. gdy ktoś przeszedł z przeglądarki do ikony na telefonie.
+      const other = this.seats[1 - seat];
+      if (other?.client) other.name = this.uniqueName(other.client.name, 1 - seat);
+    }
     this.fillSeats();
     this.broadcastLobby();
   }
@@ -65,7 +74,9 @@ export class Room {
     if (client.seat === null) return;
     const { seat } = client;
     switch (msg.t) {
-      case 'i': return this.input(seat, msg.k, msg.b);
+      case 'i': return this.input(seat, msg.k, msg.b, msg.a);
+      case 'p': return client.send({ t: 'p', x: Number(msg.x) || 0 });
+      case 'q': return this.quality(seat, msg);
       case 'propose': return this.propose(seat, msg.game);
       case 'cancel': return this.cancel();
       case 'loaded': return this.loaded(seat, msg.id);
@@ -97,14 +108,14 @@ export class Room {
     const held = this.seats.findIndex((s) => s?.token === client.token);
     if (held >= 0) this.sit(client, held);
     else this.fillSeats();
-    client.send({ t: 'welcome', token: client.token });
+    client.send({ t: 'welcome', token: client.token, v: this.version });
     this.broadcastLobby();
     if (this.session && client.seat !== null) this.sendStart(client.seat);
   }
 
   sit(client, seat) {
     client.seat = seat;
-    this.seats[seat] = { token: client.token, client, name: this.uniqueName(client.name, seat), inputs: new Map(), last: 0, used: 0, lastK: -1, margin: 0 };
+    this.seats[seat] = { token: client.token, client, name: this.uniqueName(client.name, seat), ...freshInput() };
   }
 
   fillSeats() {
@@ -199,23 +210,44 @@ export class Room {
   resetInputs() {
     for (const p of this.seats) {
       if (!p) continue;
-      p.inputs.clear();
-      p.last = 0;
-      p.used = 0;
-      p.lastK = -1;
-      p.margin = 0;
+      Object.assign(p, freshInput());
     }
   }
 
-  input(seat, k, b) {
+  input(seat, k, b, ack) {
     const m = this.session?.match;
     if (!m || !Number.isInteger(k) || !Number.isInteger(b)) return;
     const p = this.seats[seat];
     if (k <= p.lastK || k > m.tick + MAX_BUFFERED_INPUTS) return;
+    const bits = b & 63;
+    // Zmianę przycisków przekazujemy drugiemu graczowi od razu, bez czekania na migawkę.
+    if (bits !== p.last) this.seats[1 - seat]?.client?.send({ t: 'o', k, b: bits });
     p.lastK = k;
-    p.last = b & 63;
-    p.margin = k - m.tick;
+    p.last = bits;
+    p.margin = Math.min(p.margin, k - m.tick);
+    if (Number.isInteger(ack)) p.ack = Math.max(p.ack, Math.min(ack, m.tick));
     if (k > m.tick) p.inputs.set(k, p.last);
+  }
+
+  /** Pomiary z przeglądarki, do podsumowania w terminalu po meczu. */
+  quality(seat, { rtt, worst, fps }) {
+    if (![rtt, worst, fps].every(Number.isFinite)) return;
+    const q = (this.seats[seat].quality ??= { rtt: [], peaks: [], fps: [] });
+    q.rtt.push(rtt);
+    q.fps.push(fps);
+    q.peaks.push(worst); // najgorszy pomiar z każdych pięciu sekund
+    if (q.rtt.length > 500) for (const list of [q.rtt, q.peaks, q.fps]) list.shift();
+  }
+
+  report() {
+    const mid = (a) => Math.round([...a].sort((x, y) => x - y)[a.length >> 1]);
+    for (const p of this.seats) {
+      if (!p?.quality?.rtt.length) continue;
+      const { rtt, peaks, fps } = p.quality;
+      const bad = peaks.filter((x) => x > 150).length;
+      this.log(`  ${p.name}: opóźnienie ${mid(rtt)} ms, zwykłe skoki do ${mid(peaks)} ms, najgorszy ${Math.round(Math.max(...peaks))} ms, zacięcia ponad 150 ms: ${bad} na ${peaks.length} odcinków po 5 s, ${mid(fps)} kl./s`);
+      p.quality = null;
+    }
   }
 
   takeInput(p, tick) {
@@ -260,6 +292,7 @@ export class Room {
     if (match.status === 'over' && !this.session.counted) {
       this.session.counted = true;
       this.tally.add(this.seats[match.state.winner].name);
+      this.report();
       this.broadcastLobby();
     }
   }
@@ -267,7 +300,16 @@ export class Room {
   sendSnapshot(events) {
     const snap = this.session.match.snapshot();
     const inputs = this.seats.map((p) => p?.last ?? 0);
-    this.seats.forEach((p) => p?.client?.send({ t: 's', ...snap, i: inputs, e: events, m: p.lastK < 0 ? null : p.margin }));
+    for (const p of this.seats) {
+      if (!p?.client) continue;
+      p.events.push(...events);
+      const clogged = p.ack >= 0 && snap.k - p.ack > CLOGGED_TICKS;
+      if (clogged && snap.k - p.sent < CLOGGED_EVERY) continue;
+      p.sent = snap.k;
+      p.client.send({ t: 's', ...snap, i: inputs, e: p.events, m: Number.isFinite(p.margin) ? p.margin : null });
+      p.events = [];
+      p.margin = Infinity; // następna migawka niesie najgorszy zapas od tej chwili
+    }
   }
 
   pause(seat) {
@@ -299,6 +341,7 @@ export class Room {
   }
 
   endSession(reason = null, by = null) {
+    this.report();
     this.session = null;
     clearTimeout(this.timer);
     this.timer = null;
@@ -310,6 +353,8 @@ export class Room {
     this.broadcastLobby();
   }
 }
+
+const freshInput = () => ({ inputs: new Map(), last: 0, used: 0, lastK: -1, margin: Infinity, ack: -1, sent: -99, events: [] });
 
 export function cleanName(name) {
   return typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 14) : '';

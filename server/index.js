@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createApp } from './app.js';
 
-const app = await createApp({ port: Number(process.env.PORT) || 2412 });
+const app = await createApp({ port: Number(process.env.PORT) || 2412, log: console.log });
 const local = `http://localhost:${app.port}`;
 const [first, ...rest] = app.urls();
 

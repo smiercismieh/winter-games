@@ -1,6 +1,6 @@
 # GORLICJADA: zasady projektu
 
-Zestaw przeglądarkowych minigier dla dwóch osób w jednej sieci lokalnej, do grania z bratem w święta. Jedna sesja = jedna nowa, kompletna gra. Teksty w grach i dokumentach po polsku.
+Zestaw przeglądarkowych minigier do grania w jednej sieci lokalnej, przede wszystkim we dwoje z bratem, a gdy tytuł na to pozwala, także w więcej osób. Jedna sesja = jedna nowa, kompletna gra. Teksty w grach i dokumentach po polsku.
 
 ## Jak pracujemy
 
@@ -14,9 +14,24 @@ Zestaw przeglądarkowych minigier dla dwóch osób w jednej sieci lokalnej, do g
 1. **Trzy tryby:** we dwoje po LAN, solo z botem (łatwy, średni, trudny) i dwie osoby na jednej klawiaturze. HUB daje je za darmo, jeśli gra spełnia kontrakt.
 2. **Najpierw klawiatura.** Wszystko, także menu, da się zrobić bez myszy. Mysz działa w menu, ale żadna gra nie może jej wymagać.
 3. **Komputer przede wszystkim** (Mac i Windows; Chrome, Safari, Edge, Firefox). Telefon w poziomie to miły dodatek: wystarczy pole `touch` w `game.json`.
-4. **Ładne.** Własna scena, animowane postacie, cząsteczki, dźwięk przy każdej akcji. Bez emoji i bez gołych prostokątów. Zimowo i świątecznie, chyba że pomysł na grę mówi inaczej.
-5. **Krótki mecz:** 2-6 minut, jasny zwycięzca, zasady do pojęcia w 10 sekund.
-6. **Działa bez internetu.** Żadnych CDN-ów, fontów z sieci ani zewnętrznych API. Adres to `http://192.168…`, więc nie ma API wymagających HTTPS (clipboard, wake lock, `crypto.randomUUID`, AudioWorklet).
+4. **Dotyk bez gestów systemowych.** Podwójne stuknięcie nie powiększa, a przytrzymanie nic nie zaznacza ani nie otwiera menu. Załatwia to silnik (`core/gestures.js` i początek `app.css`), a pilnuje `npm run e2e`. Nowa gra ma używać przycisków z `game.json`; jeśli dokłada własne elementy DOM, umieszcza je w `#game` i sprawdza oba gesty.
+5. **Ładne.** Własna scena, animowane postacie, cząsteczki, dźwięk przy każdej akcji. Bez emoji i bez gołych prostokątów. Zimowo i świątecznie, chyba że pomysł na grę mówi inaczej.
+6. **Krótki mecz:** 2-6 minut, jasny zwycięzca, zasady do pojęcia w 10 sekund.
+7. **Działa bez internetu.** Żadnych CDN-ów, fontów z sieci ani zewnętrznych API. Adres to `http://192.168…`, więc nie ma API wymagających HTTPS (clipboard, wake lock, `crypto.randomUUID`, AudioWorklet).
+
+## Ile osób
+
+Przy każdej nowej grze rozważ, czy tytuł zyska na więcej niż dwóch graczach, i napisz użytkownikowi w jednym zdaniu, co wybrałeś i dlaczego. Siatkogluty zostają na dwie osoby. Gra dla większej grupy musi nadal być dobra we dwoje, a wolne miejsca mogą zająć boty.
+
+**Silnik obsługuje dziś dokładnie dwa miejsca.** Pierwsza gra dla 3-4 osób najpierw go rozszerza, tak żeby gry dwuosobowe działały bez zmian:
+
+- `game.json`: pole `players: { "min": 2, "max": 4 }`, domyślnie dwie osoby
+- `server/room.js`: tablica miejsc zamiast pary (`1 - seat`), zaproszenie do wszystkich, start po zgodzie zaproszonych, rozłączenie jednej osoby
+- `public/core/session.js`: ruchy każdego z pozostałych graczy osobno, nie jednego `opponent`
+- `public/app.js` i `app.css`: lista graczy w menu, wynik dla 3-4 osób, kolory `--p3` i `--p4`
+- `sim.js`: `create(seed, liczbaGraczy)`, `score` i wejścia tej samej długości co liczba graczy
+- `tests/`: kontrakt i symulacja sieci dla każdej dozwolonej liczby osób
+- Jedna klawiatura zostaje na dwie osoby
 
 ## Stack
 
@@ -38,7 +53,7 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 **`game.json`**: `title`, `description` (zasady w 1-2 zdaniach), `order`, `accent` (kontrast z bielą min. 4,5:1), `keys` (podpowiedzi), `touch` (`pad`, `buttons`).
 
 **`sim.js`**: czysta symulacja, 60 kroków na sekundę. Importuje tylko z `shared/`, zawsze ścieżką względną.
-- `WORLD = { w, h }`: stały rozmiar świata, najlepiej 1200×675
+- `WORLD = { w, h, margin }`: stały rozmiar świata, z marginesami w proporcji ok. 16:9 (Siatkogluty: 1360×800, margines 46). `margin` to miejsce po bokach, które zawsze ma być w kadrze, np. na słupy. Wszystkie pozycje licz od `WORLD`, nie wpisuj liczb na sztywno
 - `create(seed)`: stan początkowy z polami `score: [0, 0]` i `winner: null`
 - `step(state, [bity0, bity1])`: zmienia stan w miejscu, zwraca listę zdarzeń
 - `tracked(state)`: tablica obiektów `{x, y}` do wygładzania, zawsze w tej samej kolejności
@@ -55,7 +70,8 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 - Zdarzenie to `{ type, k, … }`, gdzie `k` to zwykle numer gracza. Powtórka tego samego `type` i `k` w ciągu 12 ticków jest pomijana, więc różne rzeczy muszą mieć różne `k`.
 - Punkty i wygrana dostają `sure: true`: pokażą się dopiero po potwierdzeniu przez serwer.
 - Po `winner !== null` symulacja dalej liczy kroki, ale wynik się nie zmienia.
-- Gracz 0 to zawsze lewa strona, kolor `--p1`; gracz 1 to prawa strona, `--p2`.
+- Gracz 0 ma kolor `--p1`, gracz 1 `--p2`. W grze z podziałem na strony gracz 0 jest po lewej.
+- Przeciwnik na ekranie jest przewidywany, więc jego nagłe zwroty widać z opóźnieniem 1-3 ticków. Unikaj mechanik, w których decyduje ułamek sekundy między dwiema osobami.
 - Przyciski: `left right up down a b`. Klawisze przypisuje `public/core/input.js`; jeśli gra nie używa `a`, niech znaczy to samo co główna akcja.
 - Nie może istnieć pozycja, z której mecz nigdy się nie skończy (zaklinowana piłka, wieczna obrona). Sprawdź to botami i losowym wciskaniem klawiszy.
 
@@ -67,10 +83,16 @@ Font Grandstander, zmienne kolorów w `public/app.css`. HUB to zmierzch w Beskid
 
 1. `npm test` przechodzi. Kontrakt sam obejmuje nową grę: koniec każdego meczu, równe strony, poziomy bota.
 2. `npm run e2e -- <id>` przechodzi (wymaga zainstalowanego Chrome).
-3. Zrzuty z `.e2e/` są **obejrzane**, nie tylko wygenerowane: menu, mecz, pauza, wynik, telefon.
+3. Zrzuty z `.e2e/` są **obejrzane**, nie tylko wygenerowane: menu, mecz, pauza, wynik, telefon. Sprawdź oba okna meczu: 16:10 i MacBook z paskiem przeglądarki (1512×830).
 4. README ma nową grę na liście.
 
 Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie okno otwórz jako incognito, bo zwykła druga karta przejmuje miejsce pierwszej.
+
+## Opóźnienia i telefon
+
+- Klawisz `I` pokazuje opóźnienie i płynność na żywo, to samo jest w oknie pauzy. Po meczu serwer wypisuje podsumowanie w terminalu. Od tego zaczynaj, gdy ktoś zgłasza lagi.
+- Serwer przekazuje zmiany przycisków od razu (`o`), a przy zatorze zmniejsza liczbę migawek. Przeglądarka dobiera zapas do łącza (`NetSession.need`), a rozdzielczość płótna do sprzętu (`Stage.measure`).
+- iPhone nie daje stronom pełnego ekranu. Zostaje ikona na ekranie początkowym albo zwinięcie paska przesunięciem palca (`core/fullscreen.js`). Android i iPad wchodzą w pełny ekran po dotknięciu startu.
 
 ## Pomysły na kolejne gry
 

@@ -13,7 +13,7 @@ export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
+  '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
   '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -44,10 +44,12 @@ function qrSvg(text) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><path d="${d}" fill="#1b2a4a"/></svg>`;
 }
 
-export async function createApp({ port = 2412, tallyFile = join(ROOT, 'data', 'tally.json'), tries = 10 } = {}) {
+export async function createApp({ port = 2412, tallyFile = join(ROOT, 'data', 'tally.json'), tries = 10, log } = {}) {
   const games = discoverGames(ROOT);
   const room = new Room({
     games,
+    log,
+    version: String(Date.now()), // po restarcie otwarte strony wczytają się od nowa
     tally: new Tally(tallyFile),
     loadSim: (id) => import(pathToFileURL(join(ROOT, 'games', id, 'sim.js')).href),
   });

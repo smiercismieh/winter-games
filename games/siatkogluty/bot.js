@@ -1,6 +1,6 @@
 // Bot treningowy. Gra na tych samych przyciskach co człowiek i celowo popełnia błędy.
 import { BTN } from '../../shared/constants.js';
-import { BALL_R, BLOB, GROUND, NET, SERVE_Y, WORLD, moveBall } from './sim.js';
+import { BALL_R, BLOB, GROUND, HOME, NET, SERVE_Y, WORLD, moveBall } from './sim.js';
 
 const HEAD_REACH = BLOB.headR + BALL_R;
 const STAND_Y = GROUND - BLOB.headY - HEAD_REACH * 0.92;
@@ -39,10 +39,10 @@ export function bot(s, side, m) {
     m.wait = 25 + rand(m) * 45;
   }
 
-  if (s.phase === 'dead') return go(me.x, 600 + away * 300);
+  if (s.phase === 'dead') return go(me.x, HOME[side]);
 
   if (s.phase === 'serve') {
-    if (s.server !== side) return go(me.x, 600 + away * 310);
+    if (s.server !== side) return go(me.x, HOME[side]);
     const spot = ball.x + away * (20 + m.offset * 0.35);
     if (Math.abs(me.x - spot) > 7 && me.y >= GROUND) return go(me.x, spot, 5);
     if (m.wait-- > 0) return 0;
@@ -71,7 +71,7 @@ export function bot(s, side, m) {
     }
   }
 
-  if (land === null) return go(me.x, 600 + away * 290);
+  if (land === null) return go(me.x, HOME[side]);
   const nearNet = Math.abs(land - NET.x) < 130;
   const target = Math.min(WORLD.w - 46, Math.max(46, land + away * (nearNet ? m.offset * 0.7 : m.offset)));
   let out = go(me.x, target, 5);

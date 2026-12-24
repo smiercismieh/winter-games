@@ -1,6 +1,7 @@
 // Siatkogluty: rysowanie i dźwięk. Nie zmienia stanu gry, tylko go pokazuje.
 import { Particles, Spring, glowSprite } from '/core/fx.js';
-import { BALL_R, BLOB, GROUND, MAX_TOUCHES, NET, WORLD } from './sim.js';
+import { BALL_R, GROUND, HOME, MAX_TOUCHES, NET, RUN_V, WORLD } from './sim.js';
+import { ballSprite } from './ball.js';
 import { paintScene } from './scene.js';
 
 const SKINS = [
@@ -36,7 +37,7 @@ export function createView({ audio, calm }) {
     back.height = cam.h;
     const g = back.getContext('2d');
     g.setTransform(cam.px, 0, 0, cam.px, cam.x, cam.y);
-    paintScene(g, cam, { ground: GROUND, warm });
+    paintScene(g, cam, { ground: GROUND, width: WORLD.w, warm });
     const n = Math.min(170, Math.round(((cam.right - cam.left) * (cam.bottom - cam.top)) / 9000));
     flakes = Array.from({ length: n }, () => ({
       x: cam.left + Math.random() * (cam.right - cam.left), y: cam.top + Math.random() * (cam.bottom - cam.top),
@@ -114,8 +115,7 @@ export function createView({ audio, calm }) {
   }
 
   function confetti(side, n) {
-    const x = side ? 900 : 300;
-    fx.burst(n, { x, y: 330, angle: -Math.PI / 2, spread: 2.4, speed: 620, g: 620, drag: 1.3, size: 15, life: 2.2, shape: 'paper', colors: SKINS[side].confetti, floor: GROUND + 14 });
+    fx.burst(n, { x: HOME[side], y: GROUND - 270, angle: -Math.PI / 2, spread: 2.4, speed: 620, g: 620, drag: 1.3, size: 15, life: 2.2, shape: 'paper', colors: SKINS[side].confetti, floor: GROUND + 14 });
   }
 
   function update(state, dt) {
@@ -131,8 +131,8 @@ export function createView({ audio, calm }) {
       const b = state.blobs[i];
       const air = b.y < GROUND - 1;
       f.squash.update(dt, air ? Math.max(-0.05, Math.min(0.13, Math.abs(b.vy) / 9000)) : 0);
-      f.lean.update(dt, b.vx / 460);
-      f.hat.update(dt, -b.vx / 420 - (i ? -0.35 : 0.35));
+      f.lean.update(dt, b.vx / RUN_V);
+      f.hat.update(dt, -b.vx / RUN_V - (i ? -0.35 : 0.35));
       f.blink -= dt;
       if (f.blink < -0.13) f.blink = 1.5 + Math.random() * 3.5;
       if (f.moodT > 0 && (f.moodT -= dt) <= 0) f.mood = 0;
@@ -165,12 +165,12 @@ export function createView({ audio, calm }) {
   // ---------- elementy sceny ----------
 
   function garlandPoint(t, time) {
-    const sag = 106 + Math.sin(time * 0.8) * 5;
-    return { x: -10 + (WORLD.w + 20) * t, y: 92 + Math.sin(t * Math.PI) ** 0.8 * sag };
+    const sag = 112 + Math.sin(time * 0.8) * 5;
+    return { x: -10 + (WORLD.w + 20) * t, y: 118 + Math.sin(t * Math.PI) ** 0.8 * sag };
   }
 
   function drawGarland(ctx, time) {
-    const count = 22;
+    const count = 24;
     ctx.strokeStyle = 'rgba(20,29,60,.75)';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -491,25 +491,9 @@ export function createView({ audio, calm }) {
       ctx.rotate(-ballNormal);
     }
 
-    // Miętowy cukierek: zawinięte paski pokazują, jak piłka się kręci
     ctx.save();
     ctx.rotate(ballAngle);
-    ctx.beginPath();
-    ctx.arc(0, 0, BALL_R, 0, TAU);
-    ctx.fillStyle = '#fffdf8';
-    ctx.fill();
-    ctx.fillStyle = '#dd2f4a';
-    for (let i = 0; i < 6; i++) {
-      ctx.save();
-      ctx.rotate((i * TAU) / 6);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(BALL_R * 0.55, -BALL_R * 0.32, BALL_R, 0);
-      ctx.arc(0, 0, BALL_R, 0, TAU / 12);
-      ctx.quadraticCurveTo(BALL_R * 0.62, BALL_R * 0.02, 0, 0);
-      ctx.fill();
-      ctx.restore();
-    }
+    ctx.drawImage(ballSprite(), -BALL_R, -BALL_R, BALL_R * 2, BALL_R * 2);
     ctx.restore();
 
     const shade = ctx.createRadialGradient(-15, -17, 4, 0, 0, BALL_R);
@@ -570,7 +554,7 @@ export function createView({ audio, calm }) {
     const t = note.t;
     ctx.save();
     ctx.globalAlpha = Math.min(1, t * 8, (1.5 - t) * 3);
-    ctx.translate(note.side ? 900 : 300, 250 - Math.min(1, t * 6) * 16);
+    ctx.translate(HOME[note.side], GROUND - 350 - Math.min(1, t * 6) * 16);
     ctx.font = '800 46px Grandstander, sans-serif';
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';

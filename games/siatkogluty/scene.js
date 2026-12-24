@@ -3,9 +3,19 @@ import { seeded } from '/core/fx.js';
 
 const TAU = Math.PI * 2;
 
-export function paintScene(g, cam, { ground, warm }) {
-  const { left, right, top, bottom } = cam;
+/** Scena jest rozrysowana wokół ziemi na y = 596 i środka na x = 600, potem przesuwana na boisko. */
+export function paintScene(g, cam, { ground: groundY, width, warm }) {
+  const ground = 596;
+  const dx = width / 2 - 600;
+  const dy = groundY - ground;
+  const left = cam.left - dx;
+  const right = cam.right - dx;
+  const top = cam.top - dy;
+  const bottom = cam.bottom - dy;
+  const wallL = -dx;
+  const wallR = width - dx;
   const w = right - left;
+  g.translate(dx, dy);
   const horizon = 452;
 
   const sky = g.createLinearGradient(0, Math.min(top, -40), 0, horizon);
@@ -18,7 +28,7 @@ export function paintScene(g, cam, { ground, warm }) {
   g.fillRect(left, top, w, bottom - top);
 
   stars(g, left, right, top);
-  moon(g, 1010, 78);
+  moon(g, 1010, 30);
 
   // Dalekie, łagodne grzbiety
   ridge(g, left, right, horizon + 30, { y: 372, amp: 34, len: 520, phase: 1.1, color: '#9c93bd' });
@@ -38,17 +48,17 @@ export function paintScene(g, cam, { ground, warm }) {
   slope(g, left, right, ground + 30, { y: 520, amp: 11, len: 700, phase: 0.6, from: '#d9e1f6', to: '#b9c7e9' });
 
   const rnd = seeded(21);
-  for (const [x, y, h] of [[150, 540, 120], [196, 548, 84], [505, 530, 70], [690, 532, 78], [1016, 546, 104], [1078, 552, 148]]) fir(g, x, y, h, rnd);
+  for (const [x, y, h] of [[124, 540, 124], [172, 548, 84], [505, 530, 70], [690, 532, 78], [1040, 546, 104], [1104, 552, 150]]) fir(g, x, y, h, rnd);
   for (let x = left - 40; x < right + 80; x += 58) {
-    if (x > -60 && x < 1250) continue;
+    if (x > wallL - 50 && x < wallR + 40) continue;
     fir(g, x + rnd() * 26, 548 + rnd() * 16, 130 + rnd() * 130, rnd);
   }
-  christmasTree(g, 62, 582, 214, rnd, warm);
-  fir(g, 1158, 584, 226, rnd);
+  christmasTree(g, 24, 582, 222, rnd, warm);
+  fir(g, 1192, 584, 232, rnd);
 
   court(g, left, right, bottom, ground, rnd);
-  if (left < -4) pole(g, -12, ground, -1);
-  if (right > 1204) pole(g, 1212, ground, 1);
+  pole(g, wallL - 12, ground, -1);
+  pole(g, wallR + 12, ground, 1);
 }
 
 function stars(g, left, right, top) {
@@ -300,16 +310,16 @@ function pole(g, x, ground, side) {
   wood.addColorStop(0, '#8a6156');
   wood.addColorStop(1, '#4b3145');
   g.fillStyle = wood;
-  g.fillRect(x - 11, 74, 22, ground - 68);
+  g.fillRect(x - 11, -18, 22, ground + 24);
   g.strokeStyle = 'rgba(30,18,40,.35)';
   g.lineWidth = 1.5;
-  for (const dx of [-4, 3]) { g.beginPath(); g.moveTo(x + dx, 90); g.lineTo(x + dx + side, ground - 8); g.stroke(); }
+  for (const dx of [-4, 3]) { g.beginPath(); g.moveTo(x + dx, 0); g.lineTo(x + dx + side, ground - 8); g.stroke(); }
   g.fillStyle = '#ffffff';
   g.beginPath();
-  g.ellipse(x, 74, 17, 11, 0, Math.PI, TAU);
-  g.quadraticCurveTo(x + 13, 84, x + 6, 78);
-  g.quadraticCurveTo(x, 86, x - 6, 78);
-  g.quadraticCurveTo(x - 12, 83, x - 17, 74);
+  g.ellipse(x, -18, 17, 11, 0, Math.PI, TAU);
+  g.quadraticCurveTo(x + 13, -8, x + 6, -14);
+  g.quadraticCurveTo(x, -6, x - 6, -14);
+  g.quadraticCurveTo(x - 12, -9, x - 17, -18);
   g.fill();
   g.beginPath();
   g.ellipse(x, ground + 4, 34, 13, 0, Math.PI, TAU);

@@ -6,6 +6,7 @@ import { mock, test } from 'node:test';
 import { bot, createBotMemory } from '../games/siatkogluty/bot.js';
 import * as sim from '../games/siatkogluty/sim.js';
 import { NetSession } from '../public/core/session.js';
+import { Stage } from '../public/core/stage.js';
 import { lanAddresses } from '../server/lan.js';
 import { Room } from '../server/room.js';
 import { Tally } from '../server/tally.js';
@@ -107,6 +108,78 @@ test('rozłączenie wstrzymuje mecz, powrót go wznawia, a wyjście kończy', as
   assert.match(a.last('stop').reason, /Ola/);
 });
 
+test('zmiana przycisków trafia do drugiego gracza od razu, bez migawki', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  t.after(() => mock.timers.reset());
+  const { room, join } = setup();
+  const a = join('Ala', 'token-aaaa');
+  const b = join('Ola', 'token-bbbb');
+  await startMatch(room, a, b);
+  await run(100);
+  const k = room.session.match.tick + 2;
+  a.say({ t: 'i', k, b: 2 });
+  a.say({ t: 'i', k: k + 1, b: 2 });
+  assert.deepEqual(b.box.filter((m) => m.t === 'o'), [{ t: 'o', k, b: 2 }]);
+  room.endSession();
+});
+
+test('przy zatorze serwer wysyła rzadziej i nie gubi zdarzeń', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  t.after(() => mock.timers.reset());
+  const { room, join } = setup();
+  const a = join('Ala', 'token-aaaa');
+  const b = join('Ola', 'token-bbbb');
+  await startMatch(room, a, b);
+  const last = room.session.match;
+  a.say({ t: 'i', k: 1, b: 0, a: 0 }); // potwierdza start i milknie
+  const count = async (p, ms) => { const n = p.box.length; await run(ms); return p.box.slice(n).filter((m) => m.t === 's').length; };
+  await run(1000);
+  const slow = await count(a, 1000);
+  assert.ok(slow >= 8 && slow <= 12, `zator: ${slow} migawek na sekundę`);
+  a.say({ t: 'i', k: last.tick + 1, b: 0, a: last.tick });
+  const fast = await count(a, 200);
+  assert.ok(fast >= 10, `po odetkaniu: ${fast}`);
+  await run(3000);
+  room.session.match.state.ball.vx = 0;
+  const events = (p) => p.box.filter((m) => m.t === 's').flatMap((m) => m.e.map(([tick, e]) => `${tick}:${e.type}`));
+  await run(2000);
+  const [ea, eb] = [events(a), events(b)];
+  assert.deepEqual(ea, eb.slice(0, ea.length));
+  room.endSession();
+});
+
+test('jakość obrazu spada na słabym sprzęcie, ale nie na ekranie 30 Hz', () => {
+  const stage = () => Object.assign(Object.create(Stage.prototype), { level: 0, samples: [], trial: null });
+  const feed = (s, ms, n = 75) => { for (let i = 0; i < n; i++) s.measure(ms); };
+  const slow = stage();
+  feed(slow, 30);
+  assert.equal(slow.level, 1);
+  feed(slow, 17);
+  feed(slow, 17);
+  assert.equal(slow.level, 1);
+  const capped = stage();
+  feed(capped, 33);
+  feed(capped, 33);
+  feed(capped, 33);
+  assert.equal(capped.level, 0);
+});
+
+test('raport po meczu rozróżnia typowe skoki od jednego zacięcia', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  t.after(() => mock.timers.reset());
+  const { room, join } = setup();
+  const lines = [];
+  room.log = (x) => lines.push(x);
+  const a = join('Ala', 'token-aaaa');
+  const b = join('Ola', 'token-bbbb');
+  await startMatch(room, a, b);
+  for (const worst of [40, 45, 956, 50, 42]) b.say({ t: 'q', rtt: 28, worst, fps: 60 });
+  b.say({ t: 'q', rtt: 'x', worst: null, fps: NaN });
+  b.say({ t: 'leave' });
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Ola: opóźnienie 28 ms, zwykłe skoki do 45 ms, najgorszy 956 ms, zacięcia ponad 150 ms: 1 na 5 /);
+});
+
 test('wynik świąt przetrwa restart i nie rozróżnia wielkości liter', () => {
   const path = file();
   const t1 = new Tally(path);
@@ -148,6 +221,7 @@ for (const net of [{ name: 'dobre Wi-Fi', base: 2, jitter: 6, spike: 0 }, { name
           p.session = new NetSession({ sim, seat, send: p.send, onEvent: (e) => p.events.push(e) });
           p.send({ t: 'loaded', id: m.id });
         } else if (m.t === 's') p.session.receive(m);
+        else if (m.t === 'o') p.session.opponent(m.k, m.b);
       }), () => {});
       p.send = wire((m) => room.message(client, m));
       return p;

@@ -86,8 +86,9 @@ export class NetSession extends Session {
     this.latest = null;
     this.incoming = [];
     this.history = new Map(); // tick -> własne bity
-    this.other = 0;
-    this.need = 1; // ile ticków wyprzedzenia zjada sieć (utrzymywany szczyt)
+    this.moves = [{ k: -1, b: 0 }]; // zmiany przycisków przeciwnika wraz z tickiem
+    this.need = 1.5; // ile ticków wyprzedzenia zjada sieć
+    this.lastSnap = -1;
     this.lead = 3;
     this.fired = [];
     this.confirmed = { status: 'countdown', count: this.match.count, score: [0, 0], winner: null };
@@ -101,8 +102,22 @@ export class NetSession extends Session {
     this.confirmed = { status: msg.st, count: msg.c, score: [...msg.s.score], winner: msg.s.winner };
     if (msg.m !== null && this.synced) {
       const used = this.match.tick - msg.k - msg.m;
-      this.need = Math.min(14, Math.max(used, this.need - 0.02, 0));
+      // Szybko w górę, wolno w dół: zapas pokrywa typowe wahania, ale nie goni pojedynczych skoków.
+      this.need += (Math.max(0, Math.min(14, used)) - this.need) * (used > this.need ? 0.08 : 0.02);
     }
+    this.lastSnap = msg.k;
+    this.opponent(msg.k, msg.i[1 - this.seat]);
+  }
+
+  /** Przeciwnik zmienił przyciski od ticku k. Bywa, że ten tick jest jeszcze przed nami. */
+  opponent(k, b) {
+    if (this.moves.at(-1).b === b) return;
+    this.moves.push({ k, b });
+    if (this.moves.length > 40) this.moves.shift();
+  }
+
+  opponentAt(tick) {
+    return (this.moves.findLast((m) => m.k <= tick) ?? this.moves[0]).b;
   }
 
   advance(dt, readInput) {
@@ -113,7 +128,8 @@ export class NetSession extends Session {
 
     // Delikatnie przyspieszamy lub zwalniamy zegar, żeby wejścia docierały tuż przed czasem.
     const error = this.need + 1.5 - this.lead;
-    const rate = 1 + Math.max(-0.05, Math.min(0.05, error * 0.02));
+    const limit = Math.abs(error) > 2.5 ? 0.12 : 0.05;
+    const rate = 1 + Math.max(-limit, Math.min(limit, error * 0.03));
     this.acc += (dt / TICK_MS) * rate;
     let n = 0;
     while (this.acc >= 1) {
@@ -123,13 +139,13 @@ export class NetSession extends Session {
       const bits = readInput();
       this.history.set(tick, bits);
       this.history.delete(tick - 240);
-      this.send({ t: 'i', k: tick, b: bits });
+      this.send({ t: 'i', k: tick, b: bits, a: this.lastSnap });
       this.predict(tick, bits);
     }
   }
 
   predict(tick, bits) {
-    const events = this.stepMatch(this.seat === 0 ? [bits, this.other] : [this.other, bits]);
+    const events = this.stepMatch(this.seat === 0 ? [bits, this.opponentAt(tick)] : [this.opponentAt(tick), bits]);
     for (const e of events) if (!e.sure) this.fire(e, tick);
   }
 
@@ -137,7 +153,6 @@ export class NetSession extends Session {
     const msg = this.latest;
     if (!msg) return;
     this.latest = null;
-    this.other = msg.i[1 - this.seat];
     for (const [tick, e] of this.incoming) this.fire(e, tick);
     this.incoming.length = 0;
 
