@@ -30,6 +30,7 @@ for (const game of discoverGames(ROOT)) {
 
   test(`${game.id}: opis i pliki`, () => {
     for (const key of ['title', 'description', 'accent', 'keys', 'touch']) assert.ok(game[key], `game.json: ${key}`);
+    assert.ok(existsSync(join(dir, 'poster.jpg')), `brak plakatu do menu: npm run poster -- ${game.id}`);
     for (const b of [...game.keys.flatMap((k) => k.buttons), ...(game.touch.pad ?? []), ...(game.touch.buttons ?? [])]) assert.ok(b in BTN, `nieznany przycisk ${b}`);
     assert.ok(existsSync(join(dir, 'client.js')));
     assert.ok(sim.WORLD.w > 0 && sim.WORLD.h > 0);
@@ -111,12 +112,12 @@ for (const game of discoverGames(ROOT)) {
   test(`${game.id}: poziomy bota naprawdę się różnią`, () => {
     for (const [strong, weak] of [[1, 0], [2, 1]]) {
       let won = 0;
-      for (let seed = 0; seed < 30; seed++) {
+      for (let seed = 0; seed < 60; seed++) {
         const side = seed % 2;
         const { s } = playBots(seed, side ? [weak, strong] : [strong, weak]);
         if (s.winner === side) won++;
       }
-      assert.ok(won >= 20, `poziom ${strong} wygrał z ${weak} tylko ${won}/30`);
+      assert.ok(won >= 36, `poziom ${strong} wygrał z ${weak} tylko ${won}/60`);
     }
   });
 

@@ -1,6 +1,6 @@
 // Kraksa: rysowanie i dźwięk. Tafla jest w stanie płaska, a tu oglądamy ją pod kątem.
 import { Look } from '/core/cinema.js';
-import { Fireworks, NearSnow, Particles, Snowfall, Spring, glowSprite, rgb, ribbon, rounded, seeded } from '/core/fx.js';
+import { Fireworks, NearSnow, Particles, Snowfall, Spring, bigText, glowSprite, rgb, ribbon, rounded, seeded } from '/core/fx.js';
 import { PLAYER_COLORS } from '/shared/constants.js';
 import { CHARGE, MID, READY, WARN, CRACK_EVERY, WORLD, sizeOf } from './sim.js';
 
@@ -61,7 +61,7 @@ export function createView({ audio, calm }) {
   let cachedNext = { key: '', points: [] };
 
   const pan = (x) => (x / WORLD.w) * 2 - 1;
-  const say = (text, color) => { banner = { text, color, age: 0, life: 1.9 }; };
+  const say = (text, i) => { banner = { text, color: PLAYER_COLORS[i] ?? '#7fd8ff', light: LIGHT[i] ?? '#e8fbff', age: 0, life: 1.9 }; };
   const points = (floe, box) => {
     const key = `${floe.x},${floe.y},${floe.r}`;
     if (box.key !== key) { box.key = key; box.floe = floe; box.points = shore(floe); }
@@ -88,7 +88,7 @@ export function createView({ audio, calm }) {
         break;
       case 'bump':
         look.jolt(e.power * 0.85);
-        look.flash(e.x, y - 20, 170 + e.power * 190, [1.2, 1.1, 0.8], 0.5 + e.power * 0.9, 0.3);
+        look.flash(e.x, y - 20, 150 + e.power * 150, [1.2, 1.0, 0.7], 0.35 + e.power * 0.5, 0.26);
         if (e.power > 0.35) { look.wave(e.x, y - 14, e.power * 1.2, 230); look.punch(e.power * 0.04, e.x, y); }
         for (const i of [e.a, e.b]) { birds[i].squash.v += 3 + e.power * 6; if (e.power > 0.6) birds[i].dizzy = 0.8; }
         fx.burst(6 + e.power * 16, { x, y: y - 20, spread: TAU, speed: 130 + e.power * 260, size: 6 + e.power * 3, drag: 2, life: 0.5, colors: ['#ffffff', '#ffe28a', LIGHT[e.a], LIGHT[e.b]] });
@@ -136,7 +136,7 @@ export function createView({ audio, calm }) {
         break;
       case 'point':
         birds[e.k].joy = 2.4;
-        say(names[e.k] ? `Runda dla: ${names[e.k]}` : 'Koniec rundy', SHADE[e.k]);
+        say(names[e.k] ? `Runda dla: ${names[e.k]}` : 'Koniec rundy', e.k);
         [523, 659, 784].forEach((f, i) => audio.bell(f, i * 0.1, 0.13));
         break;
       case 'win':
@@ -191,7 +191,7 @@ export function createView({ audio, calm }) {
     near.draw(ctx, cam, calm ? dt * 0.4 : dt, time, 90);
     if (!frame.hub) {
       s.players.forEach((p, i) => { if (p.a) drawName(ui, s, p, i, frame); });
-      drawBanner(ui, s, dt);
+      frame.still((c) => drawBanner(c, s, dt));
     }
   }
 
@@ -532,19 +532,11 @@ export function createView({ audio, calm }) {
   }
 
   function drawBanner(ctx, s, dt) {
-    if (s.phase === 'ready' && s.round > 1) {
-      const k = Math.min(1, s.t / 10) * Math.min(1, (READY - s.t) / 12);
-      ctx.globalAlpha = Math.max(0, k);
-      label(ctx, `Runda ${s.round}`, WORLD.w / 2, CENTER - 20 - (1 - k) * 20, '#1b2a4a', 60);
-      ctx.globalAlpha = 1;
-    }
+    if (s.phase === 'ready' && s.round > 1) bigText(ctx, `Runda ${s.round}`, WORLD.w / 2, CENTER - 44, { size: 80, color: '#7fd8ff', light: '#e8fbff', age: s.t / 60, life: READY / 60 });
     if (!banner) return;
     banner.age += dt;
     if (banner.age > banner.life) { banner = null; return; }
-    const k = Math.min(1, banner.age * 6) * Math.min(1, (banner.life - banner.age) * 4);
-    ctx.globalAlpha = k;
-    label(ctx, banner.text, WORLD.w / 2, 186 - (1 - k) * 24, banner.color, 54);
-    ctx.globalAlpha = 1;
+    bigText(ctx, banner.text, WORLD.w / 2, 186, { size: 84, ...banner });
   }
 
   return { resize, event, draw, look };

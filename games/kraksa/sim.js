@@ -31,7 +31,8 @@ function random(s) {
 }
 
 export function create(seed, players = 2) {
-  const s = { seed: seed | 0, score: Array(players).fill(0), winner: null, round: 0, phase: 'ready', t: 0, floe: null, next: null, fish: [], ids: 0, players: Array(players).fill(null) };
+  const s = { seed: seed | 0, score: Array(players).fill(0), winner: null, turn: 0, round: 0, phase: 'ready', t: 0, floe: null, next: null, fish: [], ids: 0, players: Array(players).fill(null) };
+  if (players > 2) s.turn = Math.floor(random(s) * players); // we dwoje gracz 0 zaczyna z lewej
   newRound(s);
   return s;
 }
@@ -45,8 +46,8 @@ function newRound(s) {
   s.next = null;
   const n = s.players.length;
   s.players = s.players.map((_, i) => {
-    // Miejsca startowe wędrują po okręgu, więc co rundę każdy stoi gdzie indziej
-    const a = Math.PI + ((i + s.round - 1) % n) * ((Math.PI * 2) / n) + (n > 2 ? Math.PI / 4 : 0);
+    // Miejsca startowe wędrują po okręgu od wylosowanego, więc co rundę każdy stoi gdzie indziej
+    const a = Math.PI + ((i + s.turn + s.round - 1) % n) * ((Math.PI * 2) / n) + (n > 2 ? Math.PI / 4 : 0);
     const x = MID.x + Math.cos(a) * 245;
     const y = MID.y + Math.sin(a) * 245;
     return { x, y, vx: 0, vy: 0, dx: -Math.cos(a), dy: -Math.sin(a), c: 0, s: 0, p: 0, f: 0, a: 1, z: 0 };

@@ -1,10 +1,11 @@
-// Test w prawdziwej przeglądarce: node tools/e2e.js [id-gry]
+// Test w prawdziwej przeglądarce: node tools/e2e.js [id-gry | turniej]
 // Dwa okna, sama klawiatura, pełny mecz po sieci. Zrzuty ekranu trafiają do .e2e/.
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { createApp, ROOT } from '../server/app.js';
+import { cupScenario } from './e2e-cup.js';
 
 const out = join(ROOT, '.e2e');
 rmSync(out, { recursive: true, force: true });
@@ -13,7 +14,7 @@ mkdirSync(out);
 const server = await createApp({ port: 0, tallyFile: join(out, 'tally.json'), udp: 'always' });
 const url = `http://localhost:${server.port}`;
 const gameId = process.argv[2] ?? server.games.at(-1).id;
-const many = (server.games.find((g) => g.id === gameId).players?.max ?? 2) > 2; // gra dla więcej niż dwóch osób
+const many = (server.games.find((g) => g.id === gameId)?.players?.max ?? 2) > 2; // gra dla więcej niż dwóch osób
 const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
 const errors = [];
 const log = (msg) => console.log(`  ok  ${msg}`);
@@ -45,7 +46,7 @@ const autopilot = (page, level) => page.evaluate(async ({ id, level }) => {
   app.input.read = () => (app.play ? bot(app.play.session.match.state, app.play.slot, memory) : 0);
 }, { id: gameId, level });
 
-try {
+async function gameScenario() {
   const a = await open('Maciek', { viewport: { width: 1440, height: 900 } });
   await a.reload();
   await a.waitForFunction(() => window.__app?.attract && window.__app.online);
@@ -238,7 +239,11 @@ try {
   await c.waitForTimeout(300);
   await shot(c, '14-telefon-pion');
   log('telefon i gesty systemowe');
+}
 
+try {
+  if (gameId === 'turniej') await cupScenario({ server, open, shot, status, focused, log });
+  else await gameScenario();
   assert.deepEqual(errors, []);
   console.log(`\nWszystko działa. Zrzuty: ${out}`);
 } catch (e) {

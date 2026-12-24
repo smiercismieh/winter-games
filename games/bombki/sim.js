@@ -85,7 +85,7 @@ function newRound(s) {
   s.grid = grid.join('');
   s.players = s.players.map((_, i) => {
     // Rogi zmieniają się co rundę, więc nikt nie ma na stałe lepszego miejsca
-    const [c, r] = CORNERS[(i + s.round) % s.players.length];
+    const [c, r] = CORNERS[(i + s.round - 1) % s.players.length];
     return { x: cx(c), y: cy(r), d: 0, m: 0, a: 1, n: 1, r: 2, s: 0, h: 0, i: 0, b: 0 };
   });
 }

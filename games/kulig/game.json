@@ -8,5 +8,6 @@
     { "buttons": ["left", "right", "up", "down"], "label": "kierunek" },
     { "buttons": ["a"], "label": "marchewka albo kula" }
   ],
-  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] }
+  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] },
+  "poster": { "seed": 4, "at": 24, "w": 420 }
 }

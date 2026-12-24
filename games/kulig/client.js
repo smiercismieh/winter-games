@@ -97,10 +97,10 @@ export function createView({ audio, calm }) {
       case 'hit':
         film.jolt(0.75);
         film.wave(e.x, e.y, 1.2, 210);
-        film.flash(e.x, e.y, 230, [0.9, 1, 1.3], 0.8, 0.35);
-        for (let i = 0; i < 6; i++) fx.add({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220, drag: 2.6, size: 26, life: 0.8, shape: 'puff' });
+        film.flash(e.x, e.y, 210, [0.8, 0.9, 1.3], 0.45, 0.28);
+        for (let i = 0; i < 6; i++) fx.add({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 420, vy: (Math.random() - 0.5) * 420, drag: 3, size: 17, life: 0.6, shape: 'puff', color: 'rgba(238,242,255,.6)' });
         sleds[e.k].squash.v += 9;
-        fx.burst(34, { x: e.x, y: e.y, spread: TAU, speed: 340, drag: 2.6, size: 11, life: 0.75, colors: ['#ffffff', '#eef0ff', '#cdd2f6'] });
+        fx.burst(34, { x: e.x, y: e.y, spread: TAU, speed: 460, drag: 2.6, size: 9, life: 0.75, colors: ['#ffffff', '#eef0ff', '#cdd2f6'] });
         audio.noise({ freq: 800, dur: 0.3, gain: 0.36, type: 'lowpass', pan: pan(e.x) });
         audio.tone({ freq: 700, to: 190, dur: 0.45, type: 'triangle', gain: 0.17, pan: pan(e.x) });
         break;
@@ -181,7 +181,7 @@ export function createView({ audio, calm }) {
     near.draw(ctx, cam, calm ? dt * 0.4 : dt, time, 60);
     if (frame.hub) return;
     s.players.forEach((p, i) => drawTag(ui, s, p, i, ranks, frame));
-    drawBanner(ui, s, dt, ranks);
+    frame.still((c) => drawBanner(c, s, dt, ranks));
   }
 
   /** Słońce albo księżyc z lewego górnego rogu, latarnie przy saniach, okna i pochodnie. */
@@ -388,7 +388,8 @@ export function createView({ audio, calm }) {
     ctx.font = '900 21px Grandstander, sans-serif';
     const half = ctx.measureText(text).width / 2 + 10;
     const row = p.n < -8 ? 1 : 0;
-    if (Math.abs(nx) > 0.6) label(ctx, text, p.x + Math.sign(nx * side) * (34 + half), p.y + 4, color, 21);
+    const inside = (x) => Math.max(cam.left + half + 6, Math.min(cam.right - half - 6, x));
+    if (Math.abs(nx) > 0.6) label(ctx, text, inside(p.x + Math.sign(nx * side) * (34 + half)), p.y + 4, color, 21);
     else label(ctx, text, p.x, p.y + Math.sign(ny * side) * (48 + row * 32), color, 21);
   }
 

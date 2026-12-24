@@ -8,5 +8,6 @@
     { "buttons": ["left", "right", "up", "down"], "label": "ruch" },
     { "buttons": ["a"], "label": "skok, a z karpiem rzut" }
   ],
-  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] }
+  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] },
+  "poster": { "seed": 2, "at": 12, "w": 560 }
 }

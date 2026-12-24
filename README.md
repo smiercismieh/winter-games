@@ -19,9 +19,12 @@ Gra otworzy się w przeglądarce. Kolejne osoby wpisują adres widoczny w menu (
 | Gra | Osoby | O co chodzi |
 | --- | --- | --- |
 | **Siatkogluty** | 2 | Siatkówka dla dwóch glutów. Trzy odbicia, gra do 11 z przewagą dwóch. |
-| **Bombki** | 2-4 | Pierniki podkładają bombki, rozbijają prezenty i zbierają ulepszenia. Ostatni na planszy wygrywa rundę, trzy rundy dają mecz. |
+| **Bombki** | 2-4 | Pierniki podkładają bombki, rozbijają prezenty i zbierają ulepszenia. Ostatni na planszy wygrywa rundę. We dwoje gra się do trzech rund, w większej grupie do dwóch. |
 | **Kraksa** | 2-4 | Pingwiny spychają się z kry, która pęka i maleje. Zjedzona ryba dodaje wagi. |
 | **Śnieżna bitwa** | 2 | Lepienie śnieżek za murkiem i rzuty po łuku. Mikołaj zrzuca z sań prezenty i bryły śniegu. Gra do 12 trafień. |
+| **Kulig** | 2-4 | Trzy okrążenia zaprzęgiem na jednej z czterech tras. Marchewka przyspiesza konia, śnieżna kula leci w rywali. |
+| **Łap karpia** | 2-4 | Koty łapią karpia, który wyskoczył z wanny, i niosą go do swojej miski. Skokiem można wytrącić rybę, a babcia wymiata wszystkich miotłą. |
+| **Turniej** | 2-4 | Trzy gry albo wszystkie, jedna po drugiej. Punkty są za miejsca, ostatnia gra liczy się podwójnie, a na końcu jest podium z pucharem. |
 
 W każdą można grać po sieci, solo z botami (łatwe, średnie, trudne) albo we dwoje na jednej klawiaturze. W grach dla 2-4 osób wolne miejsca mogą zająć boty, a gdy ktoś wyjdzie w trakcie, bot gra za niego.
 
@@ -32,7 +35,7 @@ W każdą można grać po sieci, solo z botami (łatwe, średnie, trudne) albo w
 | Ruch | strzałki lub W A S D | W A S D | strzałki |
 | Główna akcja | spacja lub Enter | spacja | Enter |
 
-Główna akcja to bombka w Bombkach, a w Kraksie i Śnieżnej bitwie przytrzymanie ładuje ślizg albo rzut. W Śnieżnej bitwie strzałka w górę to skok, a w dół kucanie i lepienie. W Siatkoglutach skacze zarówno strzałka w górę, jak i główna akcja.
+Główna akcja to bombka w Bombkach, marchewka albo kula w Kuligu, skok i rzut karpiem w Łap karpia, a w Kraksie i Śnieżnej bitwie przytrzymanie ładuje ślizg albo rzut. W Śnieżnej bitwie strzałka w górę to skok, a w dół kucanie i lepienie. W Siatkoglutach skacze zarówno strzałka w górę, jak i główna akcja.
 
 W menu: strzałki i Enter. `Esc` lub `P` to pauza, `M` dźwięk, `F` pełny ekran, `I` opóźnienie i płynność.
 
@@ -45,8 +48,8 @@ Na iPhonie pasek adresu znika po dodaniu gry do ekranu początkowego: w Safari *
 ## Gdy coś nie działa
 
 - **Druga osoba nie może wejść:** oba urządzenia muszą być w tej samej sieci (nie w sieci dla gości). Gdy zapora systemowa zapyta o Node.js, pozwól na połączenia; w Windows zaznacz sieci prywatne.
-- **Gra się opóźnia:** wciśnij `I` albo pauzę i sprawdź liczby. Na początku powinno być `UDP`; jeśli jest `TCP`, szybki kanał blokuje zapora i na słabym Wi-Fi gra będzie się zacinać. Duże opóźnienie to Wi-Fi: podejdźcie bliżej routera, wybierzcie sieć 5 GHz, a komputer z grą podłączcie kablem. Mało kl./s to telefon: wyłącz tryb niskiego zużycia energii.
+- **Gra się opóźnia:** wciśnij `I` albo pauzę i sprawdź liczby. Na początku powinno być `UDP`; jeśli jest `TCP`, szybki kanał blokuje zapora i na słabym Wi-Fi gra będzie się zacinać. Duże opóźnienie to Wi-Fi: podejdźcie bliżej routera, wybierzcie sieć 5 GHz, a komputer z grą podłączcie kablem. Mało kl./s to samo urządzenie: na telefonie wyłącz tryb niskiego zużycia energii, na laptopie podłącz zasilacz.
 - **Adres się zmienił:** aktualny jest zawsze w menu gry i w oknie terminala.
-- **Wyzerowanie wygranych:** zatrzymaj grę i usuń plik `data/tally.json`.
+- **Wyzerowanie wygranych i pucharów:** zatrzymaj grę i usuń plik `data/tally.json`.
 
 Zasady tworzenia kolejnych gier są w [CLAUDE.md](CLAUDE.md). Font Grandstander jest na licencji [SIL OFL](public/fonts/LICENSE-Grandstander.txt).

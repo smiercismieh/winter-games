@@ -49,7 +49,7 @@ export class Stage {
     const vh = innerHeight;
     const sharp = Math.min(2, devicePixelRatio || 1);
     let dpr = sharp * res;
-    if (this.film && SLOW_COPY) dpr = Math.min(dpr, Math.sqrt(COPY_LIMIT / (vw * vh)));
+    if (this.film && SLOW_COPY) dpr = Math.min(dpr, res * Math.sqrt(COPY_LIMIT / (vw * vh)));
     const w = Math.round(vw * dpr);
     const h = Math.round(vh * dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -66,10 +66,11 @@ export class Stage {
         if (this.ui.width !== uw || this.ui.height !== uh) { this.ui.width = uw; this.ui.height = uh; }
       }
     }
-    const { top, bottom } = this.region();
+    const { top, bottom, left = 0, right = vw } = this.region();
     const rh = Math.max(120, bottom - top);
-    const scale = Math.min(vw / (this.world.w + 2 * (this.world.margin ?? 0)), rh / this.world.h);
-    const ox = (vw - this.world.w * scale) / 2;
+    const scale = Math.min((right - left) / (this.world.w + 2 * (this.world.margin ?? 0)), rh / this.world.h);
+    const width = this.world.w * scale;
+    const ox = Math.max(left, Math.min(right - width, (vw - width) / 2)); // pośrodku okna, chyba że z boku coś stoi
     const oy = top + (rh - this.world.h * scale) * 0.75; // nadmiar wysokości oddajemy niebu
     this.cam = {
       film: this.film, px: scale * dpr, x: ox * dpr, y: oy * dpr, w, h,
@@ -78,7 +79,7 @@ export class Stage {
     // Napisy z wynikiem trzymają się boiska, nie krawędzi okna
     const root = document.documentElement.style;
     root.setProperty('--court-left', `${Math.max(0, ox)}px`);
-    root.setProperty('--court-right', `${Math.max(0, ox)}px`);
+    root.setProperty('--court-right', `${Math.max(0, vw - ox - width)}px`);
     this.view?.resize(this.cam);
   }
 
@@ -118,7 +119,7 @@ export class Stage {
     if (!this.film) {
       const [sx, sy] = look.sway;
       ctx.setTransform(cam.px, 0, 0, cam.px, cam.x + sx * cam.px, cam.y + sy * cam.px);
-      this.view.draw(ctx, state, { ...frame, cam, ui: ctx });
+      this.view.draw(ctx, state, { ...frame, cam, ui: ctx, still: (paint) => paint(ctx) });
       return;
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -131,7 +132,14 @@ export class Stage {
     const u = this.uiScale;
     const k = cam.px * zoom * u;
     uiCtx.setTransform(k, 0, 0, k, (x + (cam.x - x - sx * cam.px) * zoom) * u, (y + (cam.y - y - sy * cam.px) * zoom) * u);
-    this.view.draw(ctx, state, { ...frame, cam, ui: uiCtx });
+    // Duże napisy stoją w miejscu, gdy kamera najeżdża na zwycięzcę
+    const still = (paint) => {
+      uiCtx.save();
+      uiCtx.setTransform(cam.px * u, 0, 0, cam.px * u, cam.x * u, cam.y * u);
+      paint(uiCtx);
+      uiCtx.restore();
+    };
+    this.view.draw(ctx, state, { ...frame, cam, ui: uiCtx, still });
     if (!this.cinema.render(this.canvas, look, cam)) this.setLevel(QUALITY.findIndex((q) => !q.film)); // karta graficzna odpadła
   }
 }

@@ -8,5 +8,6 @@
     { "buttons": ["left", "right", "up", "down"], "label": "ruch" },
     { "buttons": ["a"], "label": "bombka" }
   ],
-  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] }
+  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] },
+  "poster": { "seed": 3, "at": 20, "w": 440, "who": 2 }
 }

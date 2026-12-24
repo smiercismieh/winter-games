@@ -4,7 +4,7 @@ import { BLAST, CELL, COLS, DIRS, FILL_EVERY, ITEMS, ROWS, STORM, at, bombAt, co
 
 const LEVELS = [
   { think: 28, blind: 0.4, attack: 0.25, rest: 110, greed: 0.7, storm: 3, trap: 0 },
-  { think: 11, blind: 0.04, attack: 0.75, rest: 24, greed: 1, storm: 10, trap: 12 },
+  { think: 11, blind: 0.1, attack: 0.75, rest: 40, greed: 1, storm: 7, trap: 0 },
   { think: 5, blind: 0, attack: 1, rest: 0, greed: 1.15, storm: 18, trap: 30 },
 ];
 const KEYS = [BTN.down, BTN.left, BTN.up, BTN.right];

@@ -5,7 +5,7 @@ import { CHARGE, RADIUS, sizeOf } from './sim.js';
 const LEVELS = [
   { think: 24, aim: 0.55, charge: [6, 26], care: 0.55, eager: 0.35, lead: 0, dodge: 0 },
   { think: 11, aim: 0.24, charge: [14, 32], care: 0.8, eager: 0.7, lead: 8, dodge: 0.25 },
-  { think: 5, aim: 0.06, charge: [24, 46], care: 1, eager: 1, lead: 14, dodge: 1 },
+  { think: 5, aim: 0.06, charge: [24, 46], care: 1, eager: 1, lead: 8, dodge: 0.3, exact: true },
 ];
 
 export function createBotMemory(seed, level = 1) {
@@ -55,11 +55,12 @@ export function bot(s, i, mem) {
   // Przeciwnik najłatwiejszy do zepchnięcia: blisko mnie i blisko wody
   let foe = null;
   let best = Infinity;
+  const last = mem.foe; // trzyma się raz wybranego
   s.players.forEach((p, j) => {
     if (j === i || !p.a) return;
     const near = Math.hypot(p.x - me.x, p.y - me.y);
     const water = s.floe.r - Math.hypot(p.x - s.floe.x, p.y - s.floe.y);
-    const cost = near + water * 0.7 + (j === mem.foe ? -40 : 0) + p.f * 25;
+    const cost = near + water * 0.7 + (j === last ? -40 : 0) + p.f * 25 + rnd(mem) * 12;
     if (cost < best) { best = cost; foe = p; mem.foe = j; }
   });
   // Ktoś ładuje ślizg prosto we mnie: zejdź z linii w stronę środka kry
@@ -97,7 +98,7 @@ export function bot(s, i, mem) {
     const [lo, hi] = cfg.charge;
     mem.hold = Math.min(CHARGE, Math.round(lo + rnd(mem) * (hi - lo)));
     // Bliski cel trafiamy szybko, a daleki mocno, ale tak, żeby po pudle nie wpaść do wody
-    if (cfg.dodge === 1) {
+    if (cfg.exact) {
       const slip = floe.r - Math.hypot(me.x + (dx / dist) * (dist + 90) - floe.x, me.y + (dy / dist) * (dist + 90) - floe.y);
       mem.hold = Math.round(dist < 130 ? 17 : 24 + Math.min(9, Math.max(-9, slip * 0.15)));
     }

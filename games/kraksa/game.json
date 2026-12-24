@@ -8,5 +8,6 @@
     { "buttons": ["left", "right", "up", "down"], "label": "ruch" },
     { "buttons": ["a"], "label": "przytrzymaj i puść: ślizg" }
   ],
-  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] }
+  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] },
+  "poster": { "seed": 7, "at": 12, "w": 640, "who": 2 }
 }

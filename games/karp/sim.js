@@ -20,10 +20,10 @@ const LONELY = 60 * 9; // karp, którego nikt nie łapie, sam szuka miski
 
 export const target = (n) => (n > 2 ? 15 : 10);
 
-/** Miski: we dwoje naprzeciwko siebie, w większej grupie w rogach kuchni. */
-export const dishes = (n) => (n > 2
-  ? [{ x: 146, y: 282 }, { x: 1214, y: 706 }, { x: 1214, y: 282 }, { x: 146, y: 706 }].slice(0, n)
-  : [{ x: 140, y: 492 }, { x: 1220, y: 492 }]);
+const SIDES = [{ x: 140, y: 492 }, { x: 1220, y: 492 }];
+const CORNERS = [{ x: 146, y: 282 }, { x: 1214, y: 706 }, { x: 1214, y: 282 }, { x: 146, y: 706 }];
+/** Miski graczy: we dwoje naprzeciwko siebie, w większej grupie w rogach kuchni, rozlosowanych co mecz. */
+export const dishes = ({ players, turn }) => players.map((_, i) => (players.length > 2 ? CORNERS[(i + turn) % players.length] : SIDES[i]));
 
 function random(s) {
   s.seed = (s.seed + 0x6d2b79f5) | 0;
@@ -33,9 +33,9 @@ function random(s) {
 }
 
 export function create(seed, players = 2) {
-  const s = { seed: seed | 0, score: Array(players).fill(0), winner: null, t: 0, made: 0, players: [], carps: [], puddles: [], gran: { t: 60 * 14, x: -200, y: 380, d: 1 } };
-  const home = dishes(players);
-  s.players = home.map((d) => {
+  const s = { seed: seed | 0, score: Array(players).fill(0), winner: null, turn: 0, t: 0, made: 0, players: Array(players).fill(null), carps: [], puddles: [], gran: { t: 60 * 14, x: -200, y: 380, d: 1 } };
+  s.turn = Math.floor(random(s) * players);
+  s.players = dishes(s).map((d) => {
     const [dx, dy] = [Math.sign(TUB.x - d.x), 0];
     // p: skok (dodatnie) albo odpoczynek po nim (ujemne), z: ogłuszenie, e: odporność po ogłuszeniu, l: puszczony przycisk
     return { x: d.x + dx * 105, y: d.y + (TUB.y - d.y) * 0.25, vx: 0, vy: 0, dx, dy, p: 0, z: 0, e: 0, l: 1 };
@@ -109,7 +109,7 @@ function move(s, p, i, bits, out) {
   }
   p.x += p.vx;
   p.y += p.vy;
-  for (const d of dishes(s.players.length)) apart(p, d.x, d.y, CAT + 30);
+  for (const d of dishes(s)) apart(p, d.x, d.y, CAT + 30);
 }
 
 /** Wypycha kota z okrągłej przeszkody. */
@@ -199,7 +199,7 @@ function swim(s, c, j, out) {
   }
   if (c.h >= 0) {
     const p = s.players[c.h];
-    const mine = dishes(s.players.length)[c.h];
+    const mine = dishes(s)[c.h];
     if (Math.hypot(p.x - mine.x, p.y - mine.y) < CAT + 30 + 9) return land(s, c, j, c.h, c.h, out);
     if (--c.g <= 0) {
       out.push({ type: 'slip', k: c.h, x: p.x, y: p.y });
@@ -226,7 +226,7 @@ function swim(s, c, j, out) {
       // Podskok w losową stronę, a samotny karp po zapachu wody szuka miski
       let angle = random(s) * Math.PI * 2;
       if (c.a > LONELY) {
-        const all = dishes(s.players.length);
+        const all = dishes(s);
         const d = all[c.k % all.length];
         angle = Math.atan2(d.y - c.y, d.x - c.x) + (random(s) - 0.5);
       }
@@ -243,7 +243,7 @@ function swim(s, c, j, out) {
     if (c.y < FLOOR.t + 8 || c.y > FLOOR.b - 8) { c.vy *= -0.5; c.y = Math.max(FLOOR.t + 8, Math.min(FLOOR.b - 8, c.y)); }
   }
 
-  const bowl = dishes(s.players.length).findIndex((d) => Math.hypot(d.x - c.x, (d.y - c.y) * 1.15) < DISH);
+  const bowl = dishes(s).findIndex((d) => Math.hypot(d.x - c.x, (d.y - c.y) * 1.15) < DISH);
   if (bowl >= 0 && c.z < 40) return land(s, c, j, bowl, c.o, out);
 
   // Łapie najbliższy kot, który ma wolne łapy
@@ -262,12 +262,12 @@ function swim(s, c, j, out) {
 
 /** Karp ląduje w misce gracza who; from to ten, kto go tam wrzucił. */
 function land(s, c, j, who, from, out) {
-  const d = dishes(s.players.length)[who];
+  const d = dishes(s)[who];
   const worth = c.gold ? 2 : 1;
   Object.assign(c, { h: -1, w: BACK, x: d.x, y: d.y, z: 0, vx: 0, vy: 0, vz: 0, o: -1, c: 0 });
   if (s.winner !== null) return;
   s.score[who] += worth;
-  out.push({ type: 'point', k: who, x: d.x, y: d.y, worth, from, sure: true });
+  out.push({ type: 'point', k: who + j * 4, o: who, x: d.x, y: d.y, worth, from, sure: true });
   if (s.score[who] >= target(s.players.length)) {
     s.winner = who;
     out.push({ type: 'win', k: who, sure: true });

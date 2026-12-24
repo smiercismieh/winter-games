@@ -21,34 +21,37 @@ Zestaw przeglądarkowych minigier do grania w jednej sieci lokalnej, przede wszy
 
 ## Ile osób
 
-Przy każdej nowej grze rozważ, czy tytuł zyska na więcej niż dwóch graczach, i napisz użytkownikowi w jednym zdaniu, co wybrałeś i dlaczego. Siatkogluty i Śnieżna bitwa są na dwie osoby, Bombki i Kraksa na 2-4. Gra dla większej grupy musi nadal być dobra we dwoje.
+Przy każdej nowej grze rozważ, czy tytuł zyska na więcej niż dwóch graczach, i napisz użytkownikowi w jednym zdaniu, co wybrałeś i dlaczego. Siatkogluty i Śnieżna bitwa są na dwie osoby, Bombki, Kraksa, Kulig i Łap karpia na 2-4. Gra dla większej grupy musi nadal być dobra we dwoje.
 
 - Liczbę osób ustawia pole `players: { "min": 2, "max": 4 }` w `game.json` (domyślnie dwie, najwyżej cztery). HUB, zaproszenia, wynik i boty na wolnych miejscach działają wtedy same.
 - `create(seed, liczbaGraczy)` musi działać dla każdej dozwolonej liczby. `score`, wejścia i początek `tracked` mają długość równą liczbie graczy.
 - **Miejsce (seat)** ma osoba w pokoju, **pozycję (slot)** gracz w meczu: człowiek albo bot. Gra widzi tylko pozycje.
 - Gdy ktoś wyjdzie z gry dla większej grupy, jego pozycję przejmuje bot. Bot musi więc umieć zacząć w dowolnym momencie meczu.
-- Pozycje startowe zmieniaj co rundę, jeśli nie są w pełni równe.
+- Pozycje startowe zmieniaj co rundę, a w grze bez rund losuj je w `create` (wzór: `turn` w `games/karp/sim.js`). Boty nie mogą przy równych celach zawsze wybierać gracza o niższym numerze.
+- Turniej (`shared/cup.js`) sam bierze każdą grę pasującą do liczby osób. Punkty zależą od kolejności w `score`, więc `score` ma uczciwie ustawiać także miejsca za zwycięzcą.
 - W grach dla dwóch osób wynik jest duży, po bokach. W grach dla 2-4 osób to rząd plakietek u góry, więc zostaw na nie ok. 70 jednostek świata.
 - Jedna klawiatura zostaje na dwie osoby.
 
 ## Stack
 
-Node 20+, `ws`, opcjonalnie `node-datachannel` (kanał UDP), czysty JavaScript (moduły ES), Canvas 2D, WebAudio. Bez frameworka i bez kroku budowania. Nowa zależność tylko wtedy, gdy naprawdę oszczędza dużo pracy.
+Node 20+, `ws`, opcjonalnie `node-datachannel` (kanał UDP), czysty JavaScript (moduły ES), Canvas 2D z etapem filmowym w WebGL2, WebAudio. Bez frameworka i bez kroku budowania. Nowa zależność tylko wtedy, gdy naprawdę oszczędza dużo pracy.
 
 ```
 server/   HTTP, WebSocket, szybki kanał UDP, pokój do czterech osób, boty, wygrane (data/tally.json)
-shared/   stałe i Match: wspólne dla serwera i przeglądarki
+shared/   stałe, Match i punktacja turnieju: wspólne dla serwera i przeglądarki
 public/   HUB (app.js, app.css) i silnik (core/)
 games/    po jednym katalogu na grę, wykrywane automatycznie
 tests/    kontrakt gier, pokój, symulacja sieci
-tools/    test w dwóch prawdziwych przeglądarkach
+tools/    test w dwóch prawdziwych przeglądarkach i plakaty gier
 ```
 
 ## Nowa gra: `games/<id>/`
 
 Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejestrować.
 
-**`game.json`**: `title`, `description` (zasady w 1-3 krótkich zdaniach), `order`, `players` (jeśli więcej niż dwie osoby), `accent` (kontrast z bielą min. 4,5:1), `keys` (podpowiedzi), `touch` (`pad`, `buttons`).
+**`game.json`**: `title`, `description` (zasady w 1-3 krótkich zdaniach), `order`, `players` (jeśli więcej niż dwie osoby), `accent` (kontrast z bielą min. 4,5:1), `keys` (podpowiedzi), `touch` (`pad`, `buttons`), `poster` (kadr plakatu do menu, opis w `tools/poster.js`).
+
+**`poster.jpg`**: karta gry w menu. Robi ją `npm run poster -- <id>` ze zbliżeniem na postacie; pasek nazwy zasłania dolną ćwiartkę, więc akcja ma być wyżej.
 
 **`sim.js`**: czysta symulacja, 60 kroków na sekundę. Importuje tylko z `shared/`, zawsze ścieżką względną.
 - `WORLD = { w, h, margin }`: stały rozmiar świata, z marginesami w proporcji ok. 16:9 (Siatkogluty: 1360×800, margines 46). `margin` to miejsce po bokach, które zawsze ma być w kadrze, np. na słupy. Wszystkie pozycje licz od `WORLD`, nie wpisuj liczb na sztywno
@@ -77,16 +80,27 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 
 ### Styl
 
-Font Grandstander, zmienne kolorów w `public/app.css`. HUB to zmierzch w Beskidzie Niskim i menu na śnieżnej zaspie. Nowa gra ma własną scenę, ale tę samą kreskę: miękkie gradienty, ciemny kontur postaci, ciepłe światła, śnieg. Pomocnicze: `core/fx.js` (cząsteczki, sprężyny, poświaty, `Sprites` na obrazki rysowane raz, `Snowfall`), `core/audio.js` (ton, szum, dzwonek).
+Poprzeczka jest wysoko: użytkownik chce polotu i finezji, więc każda gra ma wyglądać jak kadr z filmu, a nie jak schemat. Font Grandstander, zmienne kolorów w `public/app.css`. Wspólna kreska: miękkie gradienty, ciemny kontur postaci, ciepłe światła, śnieg.
 
-Każda gra ma inną porę i miejsce: Siatkogluty to zmierzch na wsi, Bombki podwórko z góry, Kraksa noc polarna, Śnieżna bitwa słoneczny dzień.
+Każda gra ma inną porę i miejsce: Siatkogluty to zmierzch na wsi, Bombki nocne podwórko z latarniami, Kraksa noc polarna z zorzą, Śnieżna bitwa słoneczny dzień w górach, Kulig cztery pory na czterech trasach, Łap karpia wieczór w kuchni przy ogniu. HUB pokazuje na żywo scenę wybranej gry.
+
+**Etap filmowy** (`core/cinema.js`). Gra rysuje na zwykłym płótnie, a karta graficzna dokłada niebo, światła, odbicia, poświatę, fale uderzeniowe, ruch kamery i kolory.
+
+- Widok tworzy raz `const look = new Look({…})` i zwraca go obok `resize`, `event`, `draw`. Pola opisuje sam plik; nieba do wyboru to `dusk`, `polar` i `day`.
+- W `draw` co klatkę: `look.light(x, y, promień, kolor, siła)`, najważniejsze najpierw, najwyżej 64. W `event`: `flash` (błysk), `wave` (fala), `jolt` (wstrząs), `punch` (krótkie zbliżenie), `follow` (najazd kamery).
+- Napisy, imiona i dymki rysuj na `frame.ui`, a nie na płótnie gry, inaczej dostaną światło i ziarno.
+- `cam.film` mówi, czy etap działa. Bez WebGL2 gra ma sama namalować niebo i nadal być czytelna. Z filmem jasne powierzchnie (śnieg, lód) maluj o ton ciemniej, bo światła je rozjaśnią. `peak` ogranicza prześwietlenia; obejrzyj wybuchy i zderzenia, nie tylko spokojne kadry.
+- Mocne efekty mają szanować `calm`.
+
+**Pomocnicze** z `core/fx.js`: cząsteczki (kształt `puff` to miękki obłok), sprężyny, `glowSprite`, `Sprites` na obrazki rysowane raz, `Snowfall` i `NearSnow` (płatki przy obiektywie), `Fireworks`, `ribbon` (smuga za ruchem), `bigText` (duże napisy z wyskakujących liter: rundy, zwycięzcy, punkty). `core/audio.js` daje ton, szum i dzwonek.
 
 ## Gotowe znaczy
 
 1. `npm test` przechodzi. Kontrakt sam obejmuje nową grę: koniec każdego meczu, równe miejsca, poziomy bota, rozmiar stanu i pełny mecz przez Wi-Fi gubiące pakiety. Test wypisuje też, ile trwa mecz.
-2. `npm run e2e -- <id>` przechodzi (wymaga zainstalowanego Chrome).
+2. `npm run e2e -- <id>` przechodzi (wymaga zainstalowanego Chrome). Po zmianach w turnieju także `npm run e2e -- turniej`.
 3. Zrzuty z `.e2e/` są **obejrzane**, nie tylko wygenerowane: menu, mecz, pauza, wynik, telefon. Sprawdź oba okna meczu: 16:10 i MacBook z paskiem przeglądarki (1512×830).
-4. README ma nową grę na liście.
+4. Plakat w menu jest czytelny jako mała karta.
+5. README ma nową grę na liście.
 
 Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie okno otwórz jako incognito, bo zwykła druga karta przejmuje miejsce pierwszej.
 
@@ -104,7 +118,7 @@ Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie o
 
 Luźne propozycje, użytkownik może wybrać cokolwiek innego:
 
-- **Karp w wannie**: dwie osoby łapią śliskiego karpia przed Wigilią
-- **Kulig**: wyścig sań z przeszkodami i spychaniem (2-4 osoby)
 - **Prezenty z komina**: łapanie spadających paczek i podkładanie rózg przeciwnikowi
 - **Lodowe bandy**: hokej jeden na jednego z odbiciami od band
+- **Pasterka**: skradanie się przez ciemny kościół z jedną świecą na osobę (2-4 osoby)
+- **Pierogi na czas**: wspólna kuchnia, zamówienia ciotek i podkradanie składników (2-4 osoby)

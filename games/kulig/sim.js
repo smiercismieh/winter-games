@@ -2,7 +2,7 @@
 import { BTN } from '../../shared/constants.js';
 import { GAP, HALF, TRACKS, WALL, isIce, pointAt, wrap } from './track.js';
 
-export const WORLD = { w: 1360, h: 800, margin: 0 };
+export const WORLD = { w: 1360, h: 800, margin: 40 };
 export const RADIUS = 18;
 export const LAPS = 3;
 export const READY = 150;

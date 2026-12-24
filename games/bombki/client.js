@@ -185,7 +185,7 @@ export function createView({ audio, calm }) {
     near.draw(ctx, cam, dt * (calm ? 0.4 : 1 + storm), time, 30 + storm * 260);
     if (!frame.hub) {
       s.players.forEach((p, i) => { if (p.a) drawName(ui, s, p, i, frame); });
-      drawBanner(ui, s, frame);
+      frame.still((c) => drawBanner(c, s, frame));
     }
   }
 

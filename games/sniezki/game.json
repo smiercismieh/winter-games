@@ -9,5 +9,6 @@
     { "buttons": ["down"], "label": "kucnij i lep" },
     { "buttons": ["a"], "label": "przytrzymaj i puść: rzut" }
   ],
-  "touch": { "pad": ["left", "down", "right"], "buttons": ["up", "a"] }
+  "touch": { "pad": ["left", "down", "right"], "buttons": ["up", "a"] },
+  "poster": { "seed": 4, "at": 18, "w": 900 }
 }

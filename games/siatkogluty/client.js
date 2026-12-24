@@ -1,6 +1,6 @@
 // Siatkogluty: rysowanie i dźwięk. Nie zmienia stanu gry, tylko go pokazuje.
 import { Look } from '/core/cinema.js';
-import { Fireworks, NearSnow, Particles, Spring, glowSprite, rgb, ribbon } from '/core/fx.js';
+import { Fireworks, NearSnow, Particles, Spring, bigText, glowSprite, rgb, ribbon } from '/core/fx.js';
 import { BALL_R, GROUND, HOME, MAX_TOUCHES, NET, RUN_V, WORLD } from './sim.js';
 import { ballSprite } from './ball.js';
 import { chimneys, paintScene, villageLights } from './scene.js';
@@ -642,19 +642,7 @@ export function createView({ audio, calm }) {
   }
 
   function drawNote(ctx) {
-    const t = note.t;
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, t * 8, (1.5 - t) * 3);
-    ctx.translate(HOME[note.side], GROUND - 350 - Math.min(1, t * 6) * 16);
-    ctx.font = '800 46px Grandstander, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = '#1b2a4a';
-    ctx.strokeText(note.text, 0, 0);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(note.text, 0, 0);
-    ctx.restore();
+    bigText(ctx, note.text, HOME[note.side], GROUND - 366, { size: 62, color: SKINS[note.side].base, light: SKINS[note.side].light, age: note.t, life: 1.5, room: 600 });
   }
 
   return { resize, event, draw, look };

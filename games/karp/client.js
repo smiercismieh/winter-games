@@ -112,14 +112,14 @@ export function createView({ audio, calm }) {
         [196, 185, 174].forEach((f, i) => audio.tone({ freq: f, to: f * 0.92, dur: 0.16, type: 'square', gain: 0.05, delay: 0.1 + i * 0.2 }));
         break;
       case 'point':
-        plates[e.k].v += 9;
-        cats[e.k].joy = 1.6;
+        plates[e.o].v += 9;
+        cats[e.o].joy = 1.6;
         splash(e.x, e.y - 8, 0.8);
         look.wave(e.x, e.y, 1, 230);
         look.punch(0.025, e.x, e.y);
-        look.flash(e.x, e.y - 10, 340, GLOW[e.k].map((v) => v * 1.2 + 0.2), 1, 0.7);
-        pops.push({ x: e.x, y: e.y - 40, age: 0, text: `+${e.worth}`, color: PLAYER_COLORS[e.k], light: LIGHT[e.k] });
-        if (e.from >= 0 && e.from !== e.k && names[e.k]) say(`Prezent dla: ${names[e.k]}`, tone(e.k), 1.5);
+        look.flash(e.x, e.y - 10, 340, GLOW[e.o].map((v) => v * 1.2 + 0.2), 1, 0.7);
+        pops.push({ x: e.x, y: e.y - 40, age: 0, text: `+${e.worth}`, color: PLAYER_COLORS[e.o], light: LIGHT[e.o] });
+        if (e.from >= 0 && e.from !== e.o && names[e.o]) say(`Prezent dla: ${names[e.o]}`, tone(e.o), 1.5);
         audio.noise({ freq: 900, dur: 0.25, gain: 0.2, type: 'lowpass', pan: pan(e.x) });
         [659, 880].forEach((f, i) => audio.bell(f, i * 0.09, 0.13, 0.6));
         break;
@@ -156,7 +156,7 @@ export function createView({ audio, calm }) {
       ctx.lineWidth = 3 * (1 - k) + 1;
       ctx.beginPath(); ctx.ellipse(r.x, r.y, (12 + k * 60) * (0.4 + r.k * 0.6), (12 + k * 60) * (0.4 + r.k * 0.6) * 0.5, 0, 0, TAU); ctx.stroke();
     }
-    const home = dishes(s.players.length);
+    const home = dishes(s);
     s.players.forEach((p, i) => {
       if (frame.hub || !s.carps.some((c) => c.h === i && c.w === 0) || !(frame.slot === i || (frame.slot === null && i < 2))) return;
       drawAim(ctx, p, i, time);
@@ -183,7 +183,7 @@ export function createView({ audio, calm }) {
       s.players.forEach((p, i) => { if (names[i]) label(ui, frame.slot === i ? 'Ty' : names[i], p.x, p.y - 104, SHADE[i], 21); });
       ui.globalAlpha = 1;
     }
-    drawBanner(ui, s, dt);
+    frame.still((c) => drawBanner(c, s, dt));
   }
 
   /** Piec, lampa nad wanną, choinka, księżyc zza okna i korytarze. */
@@ -196,7 +196,7 @@ export function createView({ audio, calm }) {
     look.light(WINDOW.x + WINDOW.w / 2 + 90, 372, 230, [0.4, 0.58, 1.2], 0.4, 1.3);
     [[0, -120], [-30, -60], [30, -40], [0, 20]].forEach(([dx, dy], i) => look.light(TREE.x + dx, TREE.y + dy, 160, BULB_GLOW[i], 0.42 + (calm ? 0 : 0.2 * Math.sin(time * 1.8 + i * 1.6))));
     for (const y of LANES) for (const x of [40, WORLD.w - 40]) look.light(x, y, 215, WARM, 0.42);
-    dishes(s.players.length).forEach((d, i) => look.light(d.x, d.y - 6, 105, GLOW[i], 0.5, 1.2));
+    dishes(s).forEach((d, i) => look.light(d.x, d.y - 6, 105, GLOW[i], 0.5, 1.2));
     s.players.forEach((p, i) => look.light(p.x, p.y - 24, 130, GLOW[i].map((v) => v * 0.55 + 0.42), 0.3, 1.1));
     for (const c of s.carps) if (c.w === 0) look.light(c.x, c.y - c.z - 8, c.gold ? 190 : 110, c.gold ? [1.5, 1.05, 0.3] : [0.75, 0.9, 1], c.gold ? 0.8 : 0.34);
     if (s.gran.t === 0) look.light(s.gran.x + s.gran.d * 50, s.gran.y - 20, 190, [1.2, 0.85, 0.6], 0.45);

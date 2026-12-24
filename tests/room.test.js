@@ -170,7 +170,59 @@ test('w większej grze można wyjść albo zniknąć, a pozostali grają dalej',
   a.say({ t: 'rematch' });
   await flush();
   assert.notEqual(room.session.id, before);
-  assert.equal(room.session.slots.length, 1 + 0, 'boty dobierane są tylko na życzenie');
+  assert.equal(room.session.slots.length, 3, 'ostatnia osoba gra dalej z botami');
+  room.endSession();
+});
+
+/** Kończy trwającą grę wygraną wskazanej pozycji. */
+async function finish(room, slot) {
+  await run(3300);
+  const { match } = room.session;
+  match.state.at[slot].x = 1000;
+  await run(60);
+  assert.equal(match.status, 'over');
+}
+
+test('turniej: zaproszenie, punkty, następne gry, puchar i kolejny turniej', async (t) => {
+  timers(t);
+  const { room, join, tally } = setup();
+  room.games = ['jeden', 'dwa', 'trzy', 'cztery'].map((id) => ({ id, players: { min: 2, max: 4 } }));
+  room.loadGame = async () => party;
+  const [a, b, c] = ['Ala', 'Ola', 'Ela'].map((n) => join(n));
+  a.say({ t: 'propose', game: 'turniej', short: true });
+  assert.equal(b.lobby().proposal.short, true);
+  b.say({ t: 'accept' });
+  c.say({ t: 'accept' });
+  await flush();
+  const { cup } = a.lobby().match;
+  assert.equal(new Set(cup.games).size, 3, 'trzy różne gry');
+  assert.equal(a.last('start').game, cup.games[0]);
+  assert.equal(a.lobby().match.started, false);
+  await load(a, b, c);
+  assert.equal(a.lobby().match.started, true);
+
+  await finish(room, 1);
+  assert.deepEqual(a.lobby().match.cup.points, [1, 3, 1], 'remis na drugim miejscu daje wszystkim to samo');
+  for (const p of [a, b]) p.say({ t: 'rematch' });
+  assert.equal(room.session.game, cup.games[0], 'czekamy na wszystkich');
+  c.say({ t: 'leave' });
+  await load(a, b);
+  assert.equal(room.session.game, cup.games[1]);
+  assert.deepEqual(room.session.slots.map((s) => s.name), ['Ala', 'Ola', 'Bałwan'], 'bot kończy turniej za osobę, która wyszła');
+
+  await finish(room, 0);
+  for (const p of [a, b]) p.say({ t: 'rematch' });
+  await load(a, b);
+  assert.equal(tally.get('Ala', 'cups'), 0);
+  await finish(room, 0);
+  assert.deepEqual(a.lobby().match.cup.points, [10, 6, 4], 'ostatnia gra liczy się podwójnie');
+  assert.equal(tally.get('Ala', 'cups'), 1);
+  assert.equal(a.lobby().players[0].cups, 1);
+  assert.equal(tally.get('Ola'), 1);
+
+  for (const p of [a, b]) p.say({ t: 'rematch' });
+  await flush();
+  assert.deepEqual([room.session.cup.at, room.session.cup.points, room.session.cup.gain], [0, [0, 0, 0], null]);
   room.endSession();
 });
 
@@ -296,7 +348,9 @@ test('wynik świąt przetrwa restart i nie rozróżnia wielkości liter', () => 
   const t1 = new Tally(path);
   t1.add('Łukasz');
   t1.add('ŁUKASZ ');
+  t1.add('Łukasz', 'cups');
   assert.equal(new Tally(path).get('łukasz'), 2);
+  assert.equal(new Tally(path).get('łukasz', 'cups'), 1);
   assert.equal(new Tally(path).get('constructor'), 0);
 });
 

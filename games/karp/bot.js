@@ -47,7 +47,7 @@ export function bot(s, i, mem) {
   mem.wait = Math.max(2, Math.round(cfg.think * (0.7 + rnd(mem) * 0.6)));
   if (rnd(mem) < cfg.nap) return (mem.bits = 0);
 
-  const home = dishes(s.players.length)[i];
+  const home = dishes(s)[i];
   const go = ([x, y]) => {
     const a = (rnd(mem) - 0.5) * 2 * cfg.wobble;
     return toward(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a));
@@ -102,7 +102,7 @@ export function bot(s, i, mem) {
   }
   // Ktoś ją niesie: przetnij mu drogę do miski
   const foe = s.players[fish.h];
-  const goal = dishes(s.players.length)[fish.h];
+  const goal = dishes(s)[fish.h];
   const [tx, ty] = [foe.x + foe.vx * cfg.lead, foe.y + foe.vy * cfg.lead];
   const d = Math.hypot(tx - me.x, ty - me.y);
   if (d < 125 && me.p === 0 && !foe.e) {
