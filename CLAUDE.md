@@ -40,6 +40,7 @@ Co z tego wynika:
 
 1. **Trzy tryby:** we dwoje po LAN, solo z botem (łatwy, średni, trudny albo rywale po kolei) i dwie osoby na jednej klawiaturze. HUB daje je za darmo, jeśli gra spełnia kontrakt.
 2. **Najpierw klawiatura.** Wszystko, także menu, da się zrobić bez myszy. Mysz działa w menu, ale żadna gra nie może jej wymagać.
+   W trakcie gry nie działa żaden klawisz, który psuje mecz po przypadkowym naciśnięciu: `F` (obok `D`) przełącza pełny ekran tylko w menu i w oknach. `Esc` w pełnym ekranie zabiera przeglądarka (grze oddają go Firefox oraz Chrome pod adresem `localhost`), więc wyjście z pełnego ekranu to pauza, a wznowienie na niego wraca (`full` w `app.js`, `core/fullscreen.js`). Pauza bez wychodzenia to `P` i to ją pokazuje pasek podpowiedzi.
 3. **Komputer przede wszystkim** (Mac i Windows; Chrome, Safari, Edge, Firefox). Telefon w poziomie to miły dodatek: wystarczy pole `touch` w `game.json`.
 4. **Dotyk bez gestów systemowych.** Podwójne stuknięcie nie powiększa, a przytrzymanie nic nie zaznacza ani nie otwiera menu. Załatwia to silnik (`core/gestures.js` i początek `app.css`), a pilnuje `npm run e2e`. Nowa gra ma używać przycisków z `game.json`; jeśli dokłada własne elementy DOM, umieszcza je w `#game` i sprawdza oba gesty.
 5. **Ładne.** Własna scena, animowane postacie, cząsteczki, dźwięk przy każdej akcji. Bez emoji i bez gołych prostokątów. Zimowo i świątecznie, chyba że pomysł na grę mówi inaczej.

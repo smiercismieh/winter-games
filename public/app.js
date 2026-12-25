@@ -294,6 +294,7 @@ function pausePlay() {
 
 function resumePlay() {
   const p = app.play;
+  backToFullscreen();
   if (p?.mode === 'net') conn.send({ t: 'resume' });
   else p?.session.resume();
   render();
@@ -377,7 +378,7 @@ function updateHud(p, now) {
     p.shownCount = digit;
     $('#count').replaceChildren(...(digit ? [h('span', {}, String(digit))] : []));
     if (digit) audio.tick(false);
-    else if (status === 'playing') { audio.tick(true); setTimeout(() => $('#help').classList.add('off'), 5000); }
+    else if (status === 'playing') { audio.tick(true); helpTimer = setTimeout(() => $('#help').classList.add('off'), 5000); }
   }
   if (status !== p.lastStatus) {
     p.lastStatus = status;
@@ -530,7 +531,9 @@ function select(game) {
   startAttract();
 }
 
+let helpTimer;
 function renderHelp(game, mode) {
+  clearTimeout(helpTimer); // licznik z przerwanej gry zgasiłby podpowiedzi w następnej
   const labels = { left: ['←', 'A'], right: ['→', 'D'], up: ['↑', 'W'], down: ['↓', 'S'], a: ['Enter', 'Spacja'], b: ['Prawy Shift', 'Lewy Shift'] };
   const caps = (list) => list.map((x) => h('kbd', {}, x));
   // W pojedynkę działają oba zestawy naraz: WSAD i strzałki
@@ -542,7 +545,8 @@ function renderHelp(game, mode) {
   };
   const row = (who, col) => h('span', {}, who && `${who}: `, ...game.keys.map((k) => h('span', { class: 'use' }, ...(col === null ? both(k.buttons) : caps(k.buttons.map((b) => labels[b][col]))), ` ${k.label}`)));
   $('#help').classList.remove('off');
-  $('#help').replaceChildren(...(mode === 'duo' ? [row('Pierwsza osoba', 1), row('Druga osoba', 0)] : [row('', null)]));
+  const pause = h('span', {}, h('kbd', {}, 'P'), ' pauza');
+  $('#help').replaceChildren(...(mode === 'duo' ? [row('Pierwsza osoba', 1), row('Druga osoba', 0)] : [row('', null)]), pause);
 }
 
 // ---------- okna ----------
@@ -818,12 +822,13 @@ function botDialog(mode) {
 }
 
 function pauseDialog(text) {
+  const dropped = full.wanted && !document.fullscreenElement; // Esc zamknął pełny ekran, choć miał tylko zapauzować
   return {
-    title: 'Pauza', text, note: linkText(), esc: resumePlay,
+    title: 'Pauza', text: text ?? (dropped ? 'Klawisz P pauzuje bez zamykania pełnego ekranu.' : null), note: linkText(), esc: resumePlay,
     acts: [
       ['Graj dalej', resumePlay],
       [audio.muted ? 'Włącz dźwięk' : 'Wycisz dźwięk', toggleSound],
-      canFullscreen && [document.fullscreenElement ? 'Zamknij pełny ekran' : 'Pełny ekran', toggleFullscreen],
+      canFullscreen && (dropped ? ['Zostań w oknie', () => { full.wanted = false; render(); }] : [document.fullscreenElement ? 'Zamknij pełny ekran' : 'Pełny ekran', toggleFullscreen]),
       ['Wróć do menu', leavePlay],
     ].filter(Boolean),
   };
@@ -909,17 +914,24 @@ function toggleSound() {
   render();
 }
 
-let leavingFullscreen = false;
+/** `wanted`: gracz chce grać na pełnym ekranie, nawet gdy Esc właśnie go zamknął. `lostAt`: kiedy to się stało. */
+const full = { wanted: false, lostAt: -Infinity };
 function toggleFullscreen() {
-  if (document.fullscreenElement) { leavingFullscreen = true; document.exitFullscreen(); }
-  else enterFullscreen().catch(() => toast('Przeglądarka nie pozwala na pełny ekran.'));
+  full.wanted = !document.fullscreenElement;
+  if (full.wanted) enterFullscreen().catch(() => { full.wanted = false; toast('Przeglądarka nie pozwala na pełny ekran.'); });
+  else document.exitFullscreen();
+}
+
+/** Przeglądarka wpuszcza na pełny ekran tylko po naciśnięciu klawisza albo przycisku, więc powrót robi wznowienie gry. */
+function backToFullscreen() {
+  if (full.wanted) enterFullscreen().catch(() => {});
 }
 
 // ---------- pomocnicze ----------
 
 /** Na telefonie i tablecie pierwsze dotknięcie przycisku włącza pełny ekran, jeśli system na to pozwala. */
 const tap = (label, run) => () => {
-  if (isTouch && !/ekran|menu/i.test(label)) enterFullscreen().catch(() => {});
+  if (isTouch ? !/ekran|menu/i.test(label) : full.wanted && !/oknie|dźwięk/i.test(label)) enterFullscreen().catch(() => {});
   run();
 };
 
@@ -1040,26 +1052,38 @@ const conn = new Connection({
 setupNav({ scope: () => (dialog ? $('#overlay') : app.play ? null : $('#hub')), onMove: () => audio.tone({ freq: 520, dur: 0.04, type: 'triangle', gain: 0.05 }) });
 
 addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && (dialog || app.play || menu.arcade.includes(app.selected))) e.preventDefault(); // Safari zamykałoby też pełny ekran włączony zielonym przyciskiem
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   const typing = document.activeElement?.matches?.('input');
+  if (app.play?.session.info.status === 'countdown' && !dialog) backToFullscreen(); // pauzę mogła zakończyć druga osoba
   if (e.code === 'Escape') {
+    // Drugie Esc zaraz po wyjściu z pełnego ekranu to wciąż to samo „pauza!”, a nie wznowienie
+    if (dialog?.esc === resumePlay && performance.now() - full.lostAt < 800) return;
     if (dialog) dialog.esc?.();
     else if (app.play) pausePlay();
     else if (menu.arcade.includes(app.selected)) closeArcade();
   } else if (typing) {
     return;
-  } else if (e.code === 'KeyP' && app.play && !dialog) pausePlay();
-  else if (e.code === 'KeyI') toggleLink();
+  } else if (e.code === 'KeyP' && app.play) {
+    if (!dialog) pausePlay();
+    else if (dialog.esc === resumePlay) resumePlay();
+  } else if (e.code === 'KeyI') toggleLink();
   else if (e.code === 'KeyM') toggleSound();
-  else if (e.code === 'KeyF') toggleFullscreen();
+  else if (e.code === 'KeyF' && (dialog || !app.play)) toggleFullscreen(); // w trakcie gry nie, bo F leży tuż obok D
 });
 
 $('#pause-btn').addEventListener('click', pausePlay);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pausePlay(); });
 document.addEventListener('fullscreenchange', () => {
-  // Esc w pełnym ekranie zjada przeglądarka, więc traktujemy wyjście jak pauzę.
-  if (!document.fullscreenElement && !leavingFullscreen) pausePlay();
-  leavingFullscreen = false;
+  if (document.fullscreenElement) full.wanted = true;
+  else if (full.wanted) {
+    // Nie F i nie przycisk, więc Esc, które zjadła przeglądarka: robimy to, co zrobiłoby w oknie
+    if (isTouch) full.wanted = false; // tam na pełny ekran wraca się pierwszym dotknięciem przycisku
+    if (app.play) { full.lostAt = performance.now(); pausePlay(); }
+    else if (app.ask) dialog?.esc?.();
+    else if (menu.arcade.includes(app.selected)) closeArcade();
+    else full.wanted = false;
+  }
   render();
 });
 blockGestures();

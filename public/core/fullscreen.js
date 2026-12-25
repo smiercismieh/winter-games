@@ -10,10 +10,20 @@ export const isStandalone = navigator.standalone === true || matchMedia('(displa
 /** Telefon, na którym pasek przeglądarki da się ukryć tylko obejściem. */
 export const needsHomeScreen = isTouch && !canFullscreen && !isStandalone;
 
-export async function enterFullscreen() {
-  if (!canFullscreen || document.fullscreenElement) return;
-  await root.requestFullscreen({ navigationUI: 'hide' });
-  if (isTouch) await screen.orientation?.lock?.('landscape').catch(() => {});
+/**
+ * Esc w pełnym ekranie należy do przeglądarki. Grze oddają go Firefox (`keyboardLock`) oraz Chrome i Edge
+ * (`keyboard.lock`), ale te dwie tylko pod adresem localhost. Gdzie indziej Esc zamyka pełny ekran,
+ * a app.js robi z tego pauzę i przy wznowieniu wraca na pełny ekran.
+ */
+let entering = null;
+export function enterFullscreen() {
+  if (!canFullscreen || document.fullscreenElement) return Promise.resolve();
+  entering ??= (async () => {
+    await root.requestFullscreen({ navigationUI: 'hide', keyboardLock: 'browser' });
+    if (isTouch) await screen.orientation?.lock?.('landscape').catch(() => {});
+    else await navigator.keyboard?.lock?.(['Escape']).catch(() => {});
+  })().finally(() => { entering = null; });
+  return entering;
 }
 
 /** Safari zwija pasek dopiero, gdy strona się przewija, więc na czas gry dajemy jej trochę zapasu. */

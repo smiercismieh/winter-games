@@ -46,7 +46,9 @@ W każdą można grać po sieci, solo z botami (w Siatkoglutach z rywalami, w Au
 
 Główna akcja to figiel w Elfich figlach, bombka w Bombkach, marchewka albo kula w Kuligu, skok i rzut karpiem w Łap karpia, a w Kraksie i Śnieżnej bitwie przytrzymanie ładuje ślizg albo rzut. W Śnieżnej bitwie strzałka w górę to skok, a w dół kucanie i lepienie. W Siatkoglutach skacze zarówno strzałka w górę, jak i główna akcja. W Skokach strzałka w górę rusza z belki, wybija z progu i ląduje telemarkiem, w prawo kładzie skoczka na nartach, w lewo go podnosi, a w dół to pewniejsze lądowanie na dwie nogi, za które sędziowie dają mniej. Za mocne wychylenie kończy się saltem. Kto akurat nie skacze, może strzałką w górę zatrąbić z trybun. W Autokrosie strzałka w górę to gaz, w dół hamulec i wsteczny, lewo i prawo skręcają, a główna akcja włącza nitro; żeby naprawić auto i dolać nitro, zatrzymaj się na pasie serwisowym przy linii startu. W Łyżwach wystarczą dwa klawisze: lewo i prawo skręcają krasnala względem kierunku jazdy.
 
-W menu: strzałki i Enter. `Esc` lub `P` to pauza, `M` dźwięk, `F` pełny ekran, `I` opóźnienie i płynność.
+W menu: strzałki i Enter. `P` lub `Esc` to pauza, `M` dźwięk, `F` pełny ekran (tylko w menu i w czasie pauzy), `I` opóźnienie i płynność.
+
+W pełnym ekranie najlepiej pauzować klawiszem `P`. `Esc` też pauzuje, ale przeglądarka zamyka przy nim pełny ekran; gra wraca na niego sama po wybraniu „Graj dalej”.
 
 ## Telefon
 

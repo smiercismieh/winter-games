@@ -61,6 +61,55 @@ async function wallsAtEdges(page) {
   assert.ok(box.share > (page.viewportSize().height < 500 ? 0.75 : 0.999), `boisko wypełnia ekran: ${JSON.stringify(box)}`);
 }
 
+/** F działa tylko poza grą, a Esc, które zabrała przeglądarka, i tak pauzuje i nie wyrzuca z pełnego ekranu na dobre. */
+async function fullscreenScenario(page) {
+  const full = (on) => page.waitForFunction((x) => !!document.fullscreenElement === x, on, { timeout: 5000 });
+  const esc = () => page.evaluate(() => document.exitFullscreen()); // tyle widzi strona, gdy Esc zabierze przeglądarka
+  const solo = () => page.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /solo/.test(x.textContent)).focus());
+  await page.keyboard.press('KeyF');
+  await full(true);
+  await solo();
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#overlay .btn');
+  await esc();
+  await page.waitForSelector('#overlay', { state: 'hidden' });
+  await page.keyboard.press('Enter');
+  await full(true);
+  await page.keyboard.press('Enter');
+  await status(page, 'playing');
+  await page.keyboard.press('KeyF');
+  await page.waitForTimeout(300);
+  await full(true);
+  assert.equal((await info(page)).status, 'playing', 'F w trakcie gry nic nie robi');
+  await page.keyboard.press('KeyP');
+  await status(page, 'paused');
+  await page.keyboard.press('KeyP');
+  await status(page, 'playing');
+  await full(true);
+  await esc();
+  await status(page, 'paused');
+  await page.keyboard.press('Escape');
+  assert.equal((await info(page)).status, 'paused', 'drugie Esc od razu po pierwszym nie wznawia');
+  await page.waitForTimeout(300);
+  await shot(page, '04-pauza-esc');
+  assert.match(await focused(page), /Graj dalej/);
+  await page.keyboard.press('Enter');
+  await full(true);
+  await status(page, 'playing');
+  await esc();
+  await status(page, 'paused');
+  await page.getByRole('button', { name: 'Zostań w oknie' }).click();
+  await page.evaluate(() => document.querySelector('#overlay .btn').focus());
+  await page.keyboard.press('Enter');
+  await status(page, 'playing');
+  await full(false);
+  await page.keyboard.press('KeyP');
+  await page.evaluate(() => [...document.querySelectorAll('#overlay .btn')].at(-1).focus());
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#hub:not([hidden])');
+  log('pełny ekran, F i Esc');
+}
+
 /** Wygrana z pierwszym rywalem odsłania drugiego, a postęp zostaje po odświeżeniu strony. */
 async function rivalScenario(page) {
   const solo = () => page.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /solo/.test(x.textContent)).focus());
@@ -232,6 +281,7 @@ async function gameScenario() {
   await a.keyboard.press('Enter');
   await a.waitForSelector('#hub:not([hidden])');
   log('menu i solo z klawiatury');
+  await fullscreenScenario(a);
   if (rivals) await rivalScenario(a);
   if (stages) await careerScenario(a);
   await arcadeScenario(a);
