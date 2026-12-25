@@ -15,15 +15,16 @@ Zanim wymyślisz albo zaczniesz kolejną grę, przeczytaj tę tabelę. Po każdy
 
 | Gra | Ocena użytkownika | Data |
 | --- | --- | --- |
-| Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone) | 24.12.2026 |
+| Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone). Po zagraniu w sześć pozostałych: „zdecydowanie najlepsza”. Ścięcie i kiwka (25.12.2026) czekają na ocenę | 24-25.12.2026 |
 | Łap karpia | Śmieszny, ale na raz | 24.12.2026 |
-| Łyżwy | Jeszcze bez oceny | |
+| Łyżwy | „Kojarzę ten typ gierki z pracy, ale jakoś nie mój klimat” | 25.12.2026 |
 | Bombki, Kraksa, Śnieżna bitwa, Kulig | Nie przypadły do gustu: „za dużo zasad, wolę prostotę jak w siatkówce” | 24.12.2026 |
 
 Co z tego wynika:
 
 - **Prostota jak w siatkówce to warunek numer jeden.** Całą grę da się wyjaśnić jednym zdaniem. Sterowanie to ruch i najwyżej jeden przycisk. Na planszy jest jedna rzecz, o którą chodzi. Bez ulepszeń, zbierania, ładowania, amunicji i wyjątków od zasad. Głębia ma się brać z wyczucia i fizyki, a nie z kolejnych reguł. Gdy gra wydaje się za uboga, popraw czucie ruchu, zamiast dokładać zasadę.
 - **Nie rób wariantów gier, które nie przypadły do gustu:** bombki na planszy z kratek, spychanie się z areny, pojedynek na rzuty zza osłony, wyścig zaprzęgów. Nie rozbudowuj ich bez prośby.
+- **Siatkogluty rozwijamy w pierwszej kolejności,** zamiast robić kolejne gry, i bez nowych zasad. Kierunek odbicia zależy od miejsca trafienia, a w wyskoku ruch gluta dodaje siły (`launch` w `sim.js`). Odbicie z ziemi, piłka nad głową i zagrywka mają zostać takie, jakie są, bo to je użytkownik polubił. Pilnuje tego `tests/siatkogluty.test.js`.
 - **Żart to za mało.** Karp bawi raz, więc pomysł musi mieć powód, żeby zagrać dziesiąty mecz.
 - **Efekty nie zastąpią gry.** Zasady oświetlenia i błysków są w sekcji „Styl”.
 - Pięć gier powstało, zanim użytkownik zagrał w którąkolwiek z nich. Następną oddaj do zagrania i poczekaj na ocenę, zanim zaczniesz kolejną.
@@ -133,6 +134,15 @@ Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie o
 - Serwer przekazuje zmiany przycisków od razu (`o`), a przy zatorze zmniejsza liczbę migawek. Przeglądarka dobiera zapas do łącza (`NetSession.need`), a rozdzielczość płótna do sprzętu (`Stage.measure`).
 - Gra z ruchem w cztery strony (`pad` ze wszystkimi kierunkami) dostaje na telefonie okrągły pad z ośmioma kierunkami.
 - iPhone nie daje stronom pełnego ekranu. Zostaje ikona na ekranie początkowym albo zwinięcie paska przesunięciem palca (`core/fullscreen.js`). Android i iPad wchodzą w pełny ekran po dotknięciu startu.
+
+## Pomysły na rozwój Siatkoglutów
+
+Przedstawione użytkownikowi 25.12.2026. Po kolei, każdy oddany do zagrania osobno:
+
+1. Ścięcie i kiwka zależne od ruchu gluta: zrobione, czeka na ocenę.
+2. Rywale z charakterem w trybie solo, każdy z innym stylem gry, aż do mistrza.
+3. Historia pojedynków z bratem: bilans, najdłuższa wymiana, seria, rewanż jednym klawiszem.
+4. Inne boiska o innym tempie, te same zasady. Na końcu.
 
 ## Pomysły na kolejne gry
 

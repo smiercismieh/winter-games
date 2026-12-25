@@ -18,7 +18,7 @@ Gra otworzy się w przeglądarce. Kolejne osoby wpisują adres widoczny w menu (
 
 | Gra | Osoby | O co chodzi |
 | --- | --- | --- |
-| **Siatkogluty** | 2 | Siatkówka dla dwóch glutów. Trzy odbicia, gra do 11 z przewagą dwóch. |
+| **Siatkogluty** | 2 | Siatkówka dla dwóch glutów. Trzy odbicia, gra do 11 z przewagą dwóch. W wyskoku lot na piłkę to ścięcie, a cofanie się to kiwka tuż za siatkę. |
 | **Łyżwy** | 2-4 | Krasnale jeżdżą bez przerwy po leśnym stawie i zostawiają ślady. Kto wjedzie w ślad albo w zaspę, odpada, a ostatni na lodzie bierze rundę. We dwoje gra się do pięciu rund, w większej grupie do czterech. |
 | **Bombki** | 2-4 | Pierniki podkładają bombki, rozbijają prezenty i zbierają ulepszenia. Ostatni na planszy wygrywa rundę. We dwoje gra się do trzech rund, w większej grupie do dwóch. |
 | **Kraksa** | 2-4 | Pingwiny spychają się z kry, która pęka i maleje. Zjedzona ryba dodaje wagi. |

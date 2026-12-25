@@ -1,7 +1,7 @@
 // Siatkogluty: rysowanie i dźwięk. Nie zmienia stanu gry, tylko go pokazuje.
 import { Look } from '/core/cinema.js';
 import { Fireworks, NearSnow, Particles, Spring, bigText, glowSprite, rgb, ribbon } from '/core/fx.js';
-import { BALL_R, GROUND, HOME, MAX_TOUCHES, NET, RUN_V, WORLD } from './sim.js';
+import { BALL_R, BLOB, GROUND, HIT_V, HOME, MAX_TOUCHES, NET, RUN_V, WORLD } from './sim.js';
 import { ballSprite } from './ball.js';
 import { chimneys, paintScene, villageLights } from './scene.js';
 
@@ -16,6 +16,7 @@ const SMOKE = chimneys(WORLD.w, GROUND);
 const GLOW = SKINS.map((s) => rgb(s.base));
 const BULB_GLOW = BULBS.map(rgb);
 const ICE = GROUND + 15; // tu zaczyna się tafla z odbiciami
+const SMASHED = 0.35; // od tej siły odbicie brzmi i wygląda jak ścięcie
 
 export function createView({ audio, calm }) {
   const back = document.createElement('canvas');
@@ -24,7 +25,7 @@ export function createView({ audio, calm }) {
   const skinGlow = SKINS.map((s) => glowSprite(s.base));
   const warm = glowSprite('rgba(255,196,110,.9)');
   const faces = SKINS.map(() => ({
-    squash: new Spring(320, 15), lean: new Spring(140, 14), hat: new Spring(90, 7),
+    squash: new Spring(320, 15), lean: new Spring(140, 14), hat: new Spring(90, 7), dive: new Spring(210, 20),
     blink: 2 + Math.random() * 3, mood: 0, moodT: 0, pvx: 0,
   }));
   const near = new NearSnow(6);
@@ -71,15 +72,24 @@ export function createView({ audio, calm }) {
         audio.noise({ freq: 420, dur: 0.1, gain: 0.1, type: 'lowpass', pan });
         break;
       case 'hit':
-        faces[e.k].squash.v -= 3.4;
-        faces[e.k].hat.v += e.nx * 9 + 4;
-        ballSquash = 1;
+        // f: 1 to ścięcie z całym rozpędem, -1 kiwka
+        faces[e.k].squash.v -= 3.4 + e.f * 1.6;
+        faces[e.k].hat.v += e.nx * (9 + e.f * 5) + 4;
+        ballSquash = 1 + e.f * 0.2;
         ballNormal = Math.atan2(e.ny, e.nx);
         // Odbicie pada co sekundę, więc ma nie błyskać: wystarczą ugięcie, śnieg i dźwięk
         look.flash(e.x, e.y, 150, GLOW[e.k], 0.22, 0.3);
         fx.burst(9, { x: e.x, y: e.y, angle: ballNormal, spread: 2.4, speed: 260, g: 500, size: 6, life: 0.45, colors: ['#ffffff', SKINS[e.k].light] });
-        audio.tone({ freq: (e.k ? 250 : 215) * (e.air ? 1.25 : 1), to: 105, dur: 0.17, type: 'triangle', gain: 0.5, pan });
-        audio.noise({ freq: 1500, dur: 0.05, gain: 0.16, pan });
+        audio.tone({ freq: (e.k ? 250 : 215) * (e.air ? 1.25 : 1) * (1 - Math.min(0, e.f) * 0.3), to: 105, dur: 0.17, type: 'triangle', gain: 0.5 + Math.min(0, e.f) * 0.25, pan });
+        audio.noise({ freq: 1500, dur: 0.05, gain: 0.16 + Math.min(0, e.f) * 0.1, pan });
+        if (e.f > SMASHED) {
+          // Ścięcie: suchy trzask, niski dół i świst za piłką, a smuga zaczyna się od nowa
+          trail.splice(0, trail.length - 2);
+          audio.noise({ freq: 2600, dur: 0.06, gain: 0.2 * e.f, pan });
+          audio.tone({ freq: 150, to: 52, dur: 0.2, type: 'sine', gain: 0.42 * e.f, pan });
+          audio.noise({ freq: 900, dur: 0.3, gain: 0.1 * e.f, attack: 0.05, delay: 0.03, pan });
+          fx.burst(12, { x: e.x, y: e.y, angle: ballNormal, spread: 0.9, speed: 520, g: 620, size: 6, life: 0.5, colors: ['#ffffff', SKINS[e.k].light, '#ffe2b0'] });
+        }
         break;
       case 'wall':
         fx.burst(6, { x: e.x, y: e.y, angle: e.k ? Math.PI : 0, spread: 1.8, speed: 160, g: 420, size: 5, life: 0.5 });
@@ -150,6 +160,7 @@ export function createView({ audio, calm }) {
       const air = b.y < GROUND - 1;
       f.squash.update(dt, air ? Math.max(-0.05, Math.min(0.13, Math.abs(b.vy) / 9000)) : 0);
       f.lean.update(dt, b.vx / RUN_V);
+      f.dive.update(dt, air ? b.push : 0); // w locie kładzie się w stronę, w którą napiera
       f.hat.update(dt, -b.vx / RUN_V - (i ? -0.35 : 0.35));
       f.blink -= dt;
       if (f.blink < -0.13) f.blink = 1.5 + Math.random() * 3.5;
@@ -358,6 +369,9 @@ export function createView({ audio, calm }) {
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.transform(1, 0, -f.lean.value * 0.09, 1, 0, 0);
+    ctx.translate(0, -BLOB.bodyY);
+    ctx.rotate(f.dive.value * 0.15);
+    ctx.translate(0, BLOB.bodyY);
     ctx.scale(sx, sy);
 
     // Galaretka: ciemniejsza przy brzegu, podświetlona od spodu
@@ -446,6 +460,8 @@ export function createView({ audio, calm }) {
     const shut = f.blink < 0;
     const happy = f.mood > 0;
     const sad = f.mood < 0;
+    // Zmarszczone brwi: glut leci do piłki przed sobą i zaraz zetnie
+    const fierce = !happy && !sad && state.phase === 'rally' && b.y < GROUND - 60 && d < 280 && b.push * dx > 30;
 
     ctx.fillStyle = 'rgba(255,255,255,.2)';
     for (const k of [-1, 1]) {
@@ -477,13 +493,14 @@ export function createView({ audio, calm }) {
       ctx.beginPath();
       ctx.arc(ex + (dx / d) * 4.2 - 1.8, eyeY + (dy / d) * 5.5 - 2.2, 1.8, 0, TAU);
       ctx.fill();
-      if (sad) {
+      if (sad || fierce) {
+        const tilt = sad ? 2.5 : -3.5;
         ctx.strokeStyle = s.line;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = sad ? 3 : 4;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(ex - k * 7, eyeY - 17);
-        ctx.lineTo(ex + k * 8, eyeY - 12);
+        ctx.moveTo(ex - k * 7, eyeY - 14.5 - tilt);
+        ctx.lineTo(ex + k * 8, eyeY - 14.5 + tilt);
         ctx.stroke();
       }
     }
@@ -552,10 +569,12 @@ export function createView({ audio, calm }) {
     const { ball } = state;
     const speed = Math.hypot(ball.vx, ball.vy);
     const waiting = state.phase === 'serve';
+    const blaze = Math.max(0, Math.min(1, (speed - HIT_V * 1.12) / (HIT_V * 0.3))); // tylko po ścięciu
 
     if (speed > 500) {
       const heat = Math.min(1, (speed - 500) / 900);
       ribbon(ctx, trail, BALL_R, [['#a99bff', 0.8, 0.07 + heat * 0.07], ['#fff0dc', 0.4, 0.07 + heat * 0.1]]);
+      if (blaze > 0) ribbon(ctx, trail, BALL_R, [['#ffb45e', 0.95, blaze * 0.06], ['#ffb45e', 0.7, blaze * 0.08], ['#ffd9a0', 0.46, blaze * 0.1], ['#fff3d6', 0.24, blaze * 0.12]]);
     }
 
     ctx.save();
@@ -572,6 +591,12 @@ export function createView({ audio, calm }) {
       ctx.arc(0, 0, BALL_R + 11 + Math.sin(time * 4) * 2, 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+    if (blaze > 0 && ballSquash < 0.3) {
+      const dir = Math.atan2(ball.vy, ball.vx);
+      ctx.rotate(dir);
+      ctx.scale(1 + blaze * 0.09, 1 - blaze * 0.07);
+      ctx.rotate(-dir);
     }
     if (ballSquash > 0) {
       ctx.rotate(ballNormal);

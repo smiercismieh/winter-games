@@ -15,11 +15,16 @@ const JUMP = BTN.up | BTN.a;
 const SUB = 4; // podkroki fizyki na tick
 const DT = 1 / 60 / SUB;
 const BALL_G = 2000;
-const HIT_V = 1300;
+export const HIT_V = 1300;
 export const RUN_V = 505;
-const JUMP_V = 1500;
-const G_HOLD = 3300;
-const G_FREE = 6200;
+export const JUMP_V = 1500;
+export const G_HOLD = 3300;
+export const G_FREE = 6200;
+// W wyskoku ruch gluta przechodzi na piłkę. Lot w jej stronę to ścięcie: mocniej i bardziej w dół.
+// Cofanie się to kiwka: tak lekko, że piłka spada tuż za siatką.
+const SMASH = 0.5;
+const DROP = 0.6;
+const TILT = 0.4; // radiany
 const TOUCH_GAP = 12; // ticki, w których kolejne zetknięcie to wciąż to samo odbicie
 const DEAD_TICKS = 85;
 const GHOST_TICKS = 24; // piłka po pojawieniu się chwilę nie koliduje
@@ -42,8 +47,9 @@ export function create(seed = 1) {
     touches: [0, 0],
     lastTouch: [-99, -99],
     blobs: [
-      { x: HOME[0], y: GROUND, vx: 0, vy: 0 },
-      { x: HOME[1], y: GROUND, vx: 0, vy: 0 },
+      // push: dokąd glut napiera (-1…1), liczone także wtedy, gdy stoi przy siatce i dalej nie poleci
+      { x: HOME[0], y: GROUND, vx: 0, vy: 0, push: 0 },
+      { x: HOME[1], y: GROUND, vx: 0, vy: 0, push: 0 },
     ],
     ball: { x: HOME[server], y: SERVE_Y, vx: 0, vy: 0 },
   };
@@ -85,11 +91,14 @@ export function step(s, inputs) {
   return events;
 }
 
-function moveBlob(b, input, side, events) {
+export function moveBlob(b, input, side, events) {
   const dir = (input & BTN.right ? 1 : 0) - (input & BTN.left ? 1 : 0);
   // Krótki rozbieg i hamowanie: ruch jest miękki, ale nadal precyzyjny.
-  b.vx += (dir * RUN_V - b.vx) * Math.min(1, DT * 28);
+  const ease = Math.min(1, DT * 28);
+  b.vx += (dir * RUN_V - b.vx) * ease;
   if (!dir && Math.abs(b.vx) < 1) b.vx = 0;
+  b.push += (dir - b.push) * ease;
+  if (!dir && Math.abs(b.push) < 0.01) b.push = 0;
   b.x += b.vx * DT;
   const [lo, hi] = LIMITS[side];
   if (b.x < lo) { b.x = lo; b.vx = 0; }
@@ -100,7 +109,7 @@ function moveBlob(b, input, side, events) {
     b.vy += g * DT;
     b.y += b.vy * DT;
     if (b.y >= GROUND) {
-      events.push({ type: 'land', k: side, x: b.x, v: b.vy });
+      events?.push({ type: 'land', k: side, x: b.x, v: b.vy });
       b.y = GROUND;
       b.vy = 0;
     }
@@ -173,13 +182,27 @@ function hitBall(s, side, events) {
     }
     ball.x = b.x + nx * reach;
     ball.y = cy + ny * reach;
-    // Kierunek zależy wyłącznie od miejsca trafienia. Na tym polega cała gra.
-    const power = s.phase === 'dead' ? HIT_V * 0.5 : HIT_V;
-    ball.vx = nx * power;
-    ball.vy = ny * power;
-    onTouch(s, side, events, nx, ny);
+    // Kierunek zależy od miejsca trafienia. Na tym polega cała gra.
+    // W wyskoku dochodzi do tego ruch gluta. Zagrywka jest zawsze taka sama.
+    const force = s.phase === 'rally' && b.y < GROUND ? forceOf(b.push, nx) : 0;
+    launch(ball, nx, ny, force);
+    if (s.phase === 'dead') { ball.vx *= 0.5; ball.vy *= 0.5; }
+    onTouch(s, side, events, nx, ny, force);
     return;
   }
+}
+
+/** Siła ataku. Liczy się piłka z boku: ta nad głową odbija się zawsze tak samo. */
+export const forceOf = (push, nx) => push * nx * Math.abs(nx);
+
+/** Prędkość piłki po odbiciu. force: 1 to ścięcie z całym rozpędem, 0 zwykłe odbicie, -1 kiwka. */
+export function launch(ball, nx, ny, force) {
+  const v = HIT_V * (1 + force * (force > 0 ? SMASH : DROP));
+  const tilt = Math.max(0, force) * TILT;
+  const down = Math.sin(tilt) * (nx < 0 ? -1 : 1);
+  const keep = Math.cos(tilt);
+  ball.vx = (nx * keep - ny * down) * v;
+  ball.vy = (ny * keep + nx * down) * v;
 }
 
 function clampBallX(x, y, from) {
@@ -189,12 +212,12 @@ function clampBallX(x, y, from) {
   return from < NET.x ? Math.min(c, NET.x - gap) : Math.max(c, NET.x + gap);
 }
 
-function onTouch(s, side, events, nx, ny) {
+function onTouch(s, side, events, nx, ny, force) {
   // Czas liczymy od początku odbicia, więc przytrzymywanie piłki zużywa kolejne odbicia.
   if (s.t - s.lastTouch[side] <= TOUCH_GAP) return;
   s.lastTouch[side] = s.t;
   const b = s.blobs[side];
-  events.push({ type: 'hit', k: side, x: s.ball.x - nx * BALL_R, y: s.ball.y - ny * BALL_R, nx, ny, air: b.y < GROUND });
+  events.push({ type: 'hit', k: side, x: s.ball.x - nx * BALL_R, y: s.ball.y - ny * BALL_R, nx, ny, air: b.y < GROUND, f: Math.round(force * 100) / 100 });
   if (s.phase === 'dead') return;
   s.phase = 'rally';
   s.touches[1 - side] = 0;
