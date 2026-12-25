@@ -11,6 +11,8 @@ const WINDOW = 75;
 /**
  * Płótno na cały ekran. Świat gry ma stały rozmiar i zawsze mieści się w kadrze razem z marginesem
  * po bokach (`WORLD.margin`), a to, co wystaje poza niego, gra wypełnia tłem.
+ * Gdy świat ma pole `crop: { top, bottom }`, boki obrazu są ścianami planszy: szerokość wypełnia okno kosztem
+ * góry i dołu, a w bardzo szerokim oknie reszta znika za kurtyną. W menu (`region().open`) kurtyny nie ma.
  * Gdy urządzenie nie nadąża, zmniejsza się rozdzielczość płótna, nie płynność.
  */
 export class Stage {
@@ -66,20 +68,25 @@ export class Stage {
         if (this.ui.width !== uw || this.ui.height !== uh) { this.ui.width = uw; this.ui.height = uh; }
       }
     }
-    const { top, bottom, left = 0, right = vw } = this.region();
+    const { top, bottom, left = 0, right = vw, open = false } = this.region();
     const rh = Math.max(120, bottom - top);
-    const scale = Math.min((right - left) / (this.world.w + 2 * (this.world.margin ?? 0)), rh / this.world.h);
+    const crop = (!open && this.world.crop) || { top: 0, bottom: 0 };
+    const spare = crop.top + crop.bottom;
+    const scale = Math.min((right - left) / (this.world.w + 2 * (this.world.margin ?? 0)), rh / (this.world.h - spare));
     const width = this.world.w * scale;
     const ox = Math.max(left, Math.min(right - width, (vw - width) / 2)); // pośrodku okna, chyba że z boku coś stoi
-    const oy = top + (rh - this.world.h * scale) * 0.75; // nadmiar wysokości oddajemy niebu
+    const slack = rh - this.world.h * scale;
+    const oy = top + slack * (spare && slack < 0 ? crop.top / spare : 0.75); // nadmiar wysokości oddajemy niebu
     this.cam = {
       film: this.film, px: scale * dpr, x: ox * dpr, y: oy * dpr, w, h,
       left: -ox / scale, right: (vw - ox) / scale, top: -oy / scale, bottom: (vh - oy) / scale,
+      walled: spare > 0, // boki planszy to boki obrazu, więc gra nie musi ich rysować
     };
     // Napisy z wynikiem trzymają się boiska, nie krawędzi okna
     const root = document.documentElement.style;
     root.setProperty('--court-left', `${Math.max(0, ox)}px`);
     root.setProperty('--court-right', `${Math.max(0, vw - ox - width)}px`);
+    document.body.classList.toggle('walled', spare > 0);
     this.view?.resize(this.cam);
   }
 

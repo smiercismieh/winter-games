@@ -121,6 +121,10 @@ kbd {
 
 /* ---------- gra ---------- */
 #game { position: fixed; inset: 0; pointer-events: none; color: #fff; }
+/* Kurtyny: okno szersze niż boisko kończy się tam, gdzie ściany */
+.walled #game::before, .walled #game::after { content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; background: #0b1230; }
+.walled #game::before { left: 0; width: var(--court-left, 0px); }
+.walled #game::after { right: 0; width: var(--court-right, 0px); }
 .side { position: absolute; top: max(16px, env(safe-area-inset-top)); display: flex; flex-direction: column; text-shadow: 0 2px 0 #13204a, 0 0 14px rgba(19, 32, 74, .55); }
 .side.left { left: max(calc(var(--court-left, 0px) + 18px), env(safe-area-inset-left)); }
 .side.right { right: max(calc(var(--court-right, 0px) + 18px), env(safe-area-inset-right)); text-align: right; }

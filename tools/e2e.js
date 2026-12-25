@@ -47,6 +47,19 @@ const autopilot = (page, level) => page.evaluate(async ({ id, level }) => {
   app.input.read = () => (app.play ? bot(app.play.session.match.state, app.play.slot, memory) : 0);
 }, { id: gameId, level });
 
+/** Gdy świat ma `crop`, jego boki leżą na brzegach ekranu, a resztę zbyt szerokiego okna zasłaniają kurtyny. */
+async function wallsAtEdges(page) {
+  const box = await page.evaluate(() => {
+    const { cam, world } = window.__app.stage;
+    const scale = innerWidth / (cam.right - cam.left);
+    const curtain = parseFloat(getComputedStyle(document.querySelector('#game'), '::before').width) || 0;
+    return world.crop && { left: -cam.left * scale, right: (cam.right - world.w) * scale, curtain, share: (world.w * scale) / innerWidth };
+  });
+  if (!box) return;
+  assert.ok(Math.abs(box.left - box.curtain) < 1 && Math.abs(box.right - box.curtain) < 1, `ściany boiska to brzegi obrazu: ${JSON.stringify(box)}`);
+  assert.ok(box.share > (page.viewportSize().height < 500 ? 0.75 : 0.999), `boisko wypełnia ekran: ${JSON.stringify(box)}`);
+}
+
 /** Wygrana z pierwszym rywalem odsłania drugiego, a postęp zostaje po odświeżeniu strony. */
 async function rivalScenario(page) {
   const solo = () => page.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /solo/.test(x.textContent)).focus());
@@ -160,6 +173,7 @@ async function gameScenario() {
   await b.keyboard.press('Enter');
   await Promise.all([status(a, 'playing'), status(b, 'playing')]);
   log('zaproszenie i start meczu');
+  for (const page of [a, b]) await wallsAtEdges(page);
 
   await autopilot(a, 1);
   await autopilot(b, 0);
@@ -260,6 +274,7 @@ async function gameScenario() {
   await c.getByRole('button', { name: /solo/ }).tap();
   await c.getByRole('button', { name: rivals ? rivals[0].name : /Łatw/ }).tap();
   await status(c, 'playing');
+  await wallsAtEdges(c);
   await c.waitForTimeout(600);
   await shot(c, '13-telefon-gra');
   // Gesty systemowe: stuknięcia i przytrzymanie nie mogą powiększać ani zaznaczać, a przyciski mają działać

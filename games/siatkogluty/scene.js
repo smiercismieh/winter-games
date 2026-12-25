@@ -61,6 +61,7 @@ export function paintScene(g, cam, { ground: groundY, width, warm }) {
 
   court(g, left, right, bottom, ground, rnd);
   ice(g, left, right, bottom, ground, rnd);
+  if (cam.walled) return;
   pole(g, wallL - 12, ground, -1);
   pole(g, wallR + 12, ground, 1);
 }
@@ -356,7 +357,7 @@ function ice(g, left, right, bottom, ground, rnd) {
   g.restore();
 }
 
-/** Słupy wyznaczają ściany boiska, gdy okno jest szersze niż pole gry. */
+/** Słupy stoją tylko w podglądzie w menu, gdzie boisko jest węższe niż obraz. W grze ścianą jest brzeg ekranu. */
 function pole(g, x, ground, side) {
   const wood = g.createLinearGradient(x - 11, 0, x + 11, 0);
   wood.addColorStop(0, '#8a6156');

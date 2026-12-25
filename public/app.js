@@ -119,7 +119,7 @@ function botDriver(bot, slot, level) {
 async function startAttract() {
   const game = app.selected;
   // Scena siedzi między napisem a panelem menu
-  const region = () => ({ top: $('#logo').getBoundingClientRect().bottom * (game === CUP ? 0.62 : 0.4), bottom: Math.max(120, $('#bank').offsetTop - $('#hub').scrollTop + innerHeight * 0.07) });
+  const region = () => ({ top: $('#logo').getBoundingClientRect().bottom * (game === CUP ? 0.62 : 0.4), bottom: Math.max(120, $('#bank').offsetTop - $('#hub').scrollTop + innerHeight * 0.07), open: true });
   if (game === CUP) {
     const view = createPodium({ audio: silentAudio, calm, order: [0, 1, 2, 3] });
     app.attract = { view, podium: true };

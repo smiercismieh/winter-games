@@ -15,7 +15,7 @@ Zanim wymyślisz albo zaczniesz kolejną grę, przeczytaj tę tabelę. Po każdy
 
 | Gra | Ocena użytkownika | Data |
 | --- | --- | --- |
-| Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone). Po zagraniu w sześć pozostałych: „zdecydowanie najlepsza”. Ścięcie i kiwka oraz rywale w trybie solo (25.12.2026) czekają na ocenę | 24-25.12.2026 |
+| Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone). Po zagraniu w sześć pozostałych: „zdecydowanie najlepsza”. Po meczach po sieci 25.12.2026: nie podobał się słup za graczem, „koniec ekranu to koniec boiska” (poprawione). Ścięcie i kiwka oraz rywale w trybie solo czekają na ocenę | 24-25.12.2026 |
 | Łap karpia | Śmieszny, ale na raz | 24.12.2026 |
 | Łyżwy | „Kojarzę ten typ gierki z pracy, ale jakoś nie mój klimat” | 25.12.2026 |
 | Bombki, Kraksa, Śnieżna bitwa, Kulig | Nie przypadły do gustu: „za dużo zasad, wolę prostotę jak w siatkówce” | 24.12.2026 |
@@ -25,6 +25,7 @@ Co z tego wynika:
 - **Prostota jak w siatkówce to warunek numer jeden.** Całą grę da się wyjaśnić jednym zdaniem. Sterowanie to ruch i najwyżej jeden przycisk. Na planszy jest jedna rzecz, o którą chodzi. Bez ulepszeń, zbierania, ładowania, amunicji i wyjątków od zasad. Głębia ma się brać z wyczucia i fizyki, a nie z kolejnych reguł. Gdy gra wydaje się za uboga, popraw czucie ruchu, zamiast dokładać zasadę.
 - **Nie rób wariantów gier, które nie przypadły do gustu:** bombki na planszy z kratek, spychanie się z areny, pojedynek na rzuty zza osłony, wyścig zaprzęgów. Nie rozbudowuj ich bez prośby.
 - **Siatkogluty rozwijamy w pierwszej kolejności,** zamiast robić kolejne gry, i bez nowych zasad. Kierunek odbicia zależy od miejsca trafienia, a w wyskoku ruch gluta dodaje siły (`launch` w `sim.js`). Odbicie z ziemi, piłka nad głową i zagrywka mają zostać takie, jakie są, bo to je użytkownik polubił. Pilnuje tego `tests/siatkogluty.test.js`.
+- **Koniec ekranu to koniec planszy.** W szybkiej grze ściana ma być tam, gdzie kończy się obraz. Bez słupów i pasa scenerii za nimi, bo wtedy trudno wyczuć, gdzie piłka się odbije. Załatwia to pole `crop` w `WORLD`.
 - **Żart to za mało.** Karp bawi raz, więc pomysł musi mieć powód, żeby zagrać dziesiąty mecz.
 - **Efekty nie zastąpią gry.** Zasady oświetlenia i błysków są w sekcji „Styl”.
 - Pięć gier powstało, zanim użytkownik zagrał w którąkolwiek z nich. Następną oddaj do zagrania i poczekaj na ocenę, zanim zaczniesz kolejną.
@@ -80,7 +81,8 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 **`poster.jpg`**: karta gry w menu. Robi ją `npm run poster -- <id>` ze zbliżeniem na postacie; pasek nazwy zasłania dolną ćwiartkę, więc akcja ma być wyżej.
 
 **`sim.js`**: czysta symulacja, 60 kroków na sekundę. Importuje tylko z `shared/`, zawsze ścieżką względną.
-- `WORLD = { w, h, margin }`: stały rozmiar świata, z marginesami w proporcji ok. 16:9 (Siatkogluty: 1360×800, margines 46). `margin` to miejsce po bokach, które zawsze ma być w kadrze, np. na słupy. Wszystkie pozycje licz od `WORLD`, nie wpisuj liczb na sztywno
+- `WORLD = { w, h, margin }`: stały rozmiar świata w proporcji ok. 16:9 (Siatkogluty: 1360×800). `margin` to miejsce po bokach, które zawsze ma być w kadrze. Wszystkie pozycje licz od `WORLD`, nie wpisuj liczb na sztywno
+- `WORLD.crop = { top, bottom }`: dla gry, w której piłka lub gracz odbija się od boków. Szerokość świata wypełnia wtedy okno, a w szerokim oknie wolno przyciąć najwyżej tyle góry i dołu; nic ważnego nie może tam leżeć. Resztę bardzo szerokiego okna i boki telefonu zasłaniają kurtyny. W podglądzie w menu ściany widać w środku obrazu, więc gra rysuje je tylko bez `cam.walled`
 - `create(seed, liczbaGraczy)`: stan początkowy z polami `score: [0, 0, …]` i `winner: null`
 - `step(state, [bity0, bity1, …])`: zmienia stan w miejscu, zwraca listę zdarzeń
 - `tracked(state)`: tablica obiektów `{x, y}` do wygładzania, najpierw gracze, zawsze ta sama długość i kolejność. Rzeczy, które się pojawiają i znikają, trzymaj w stałych przegródkach (wzór: `games/sniezki/sim.js`)
@@ -136,6 +138,7 @@ Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie o
 - Klawisz `I` pokazuje opóźnienie i płynność na żywo, to samo jest w oknie pauzy. Po meczu serwer wypisuje podsumowanie w terminalu. Od tego zaczynaj, gdy ktoś zgłasza lagi.
 - **Dwa kanały.** WebSocket niesie wszystko, co musi dojść (zaproszenia, pauza, start). Dane z meczu idą kanałem WebRTC bez kolejności i powtórek, czyli jak UDP (`server/udp.js`, `core/link.js`), bo w TCP jeden zgubiony pakiet na Wi-Fi zatrzymywał grę na 300 ms i więcej. Gdy kanał nie działa, te same wiadomości idą przez WebSocket.
 - Pakiety z meczu mogą ginąć i przychodzić w złej kolejności, więc każdy jest samowystarczalny: wejście niesie 12 ostatnich ticków, a migawka wszystkie zdarzenia, których gracz jeszcze nie potwierdził.
+- Gdy raport pokazuje przerwy powyżej 150 ms u jednego gracza, a u gospodarza nie, winne jest Wi-Fi, a nie serwer. Sprawdź `ping` do routera i pasmo gospodarza: 25.12.2026 Mac siedział na 2,4 GHz i co minutę stawał na 0,4 s. Pomaga 5 GHz albo kabel do komputera z serwerem.
 - Raport pokazuje, którym kanałem szła gra: `[UDP]` albo `[TCP]`. Na tym samym komputerze zawsze jest TCP, bo tam nic nie ginie.
 - Serwer przekazuje zmiany przycisków od razu (`o`), a przy zatorze zmniejsza liczbę migawek. Przeglądarka dobiera zapas do łącza (`NetSession.need`), a rozdzielczość płótna do sprzętu (`Stage.measure`).
 - Gra z ruchem w cztery strony (`pad` ze wszystkimi kierunkami) dostaje na telefonie okrągły pad z ośmioma kierunkami.

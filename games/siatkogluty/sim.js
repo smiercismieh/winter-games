@@ -1,8 +1,8 @@
 // Siatkogluty: czysta symulacja. Bez DOM, bez zegara, bez Math.random.
 import { BTN } from '../../shared/constants.js';
 
-// margin: miejsce na słupy po bokach, zawsze widoczne w kadrze
-export const WORLD = { w: 1360, h: 800, margin: 46 };
+// crop: boki ekranu to ściany boiska. W szerokim oknie wolno za to przyciąć tyle nieba i lodu.
+export const WORLD = { w: 1360, h: 800, margin: 0, crop: { top: 110, bottom: 40 } };
 export const GROUND = 716;
 export const NET = { x: WORLD.w / 2, top: GROUND - 290, r: 9 };
 export const HOME = [WORLD.w / 4, (WORLD.w * 3) / 4];
