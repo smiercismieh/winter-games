@@ -150,6 +150,53 @@ async function rivalScenario(page) {
   await page.keyboard.press('Enter');
   await page.waitForSelector('#hub:not([hidden])');
   log('rywale po kolei i zapamiętany postęp');
+  if (server.games.find((g) => g.id === gameId).sides) await sideScenario(page, solo);
+}
+
+/** Gra po prawej: strona zmienia się przyciskiem w oknie rywali, a wygrana zapisuje się tak samo jak po lewej. */
+async function sideScenario(page, solo) {
+  const flip = async (label) => {
+    await page.keyboard.press('ArrowDown');
+    while (!/Strona/.test(await focused(page))) await page.keyboard.press(/Wróć/.test(await focused(page)) ? 'ArrowLeft' : 'ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal(await focused(page), label, 'zaznaczenie zostaje na przycisku');
+  };
+  await solo();
+  await page.keyboard.press('Enter');
+  await flip('Strona: prawa');
+  await page.waitForTimeout(300);
+  await shot(page, '18-strona');
+  await page.getByRole('button', { name: new RegExp(rivals[1].name) }).click();
+  await status(page, 'countdown');
+  await page.waitForTimeout(1200);
+  await shot(page, '19-po-prawej');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.side .name')].map((x) => x.textContent)), [rivals[1].name, 'Maciek']);
+  await status(page, 'playing');
+  const moved = await page.evaluate(async () => {
+    const { state } = window.__app.play.session.match;
+    const before = state.blobs.map((b) => b.x);
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }));
+    await new Promise((r) => setTimeout(r, 250));
+    dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' }));
+    return window.__app.play.session.match.state.blobs[1].x - before[1];
+  });
+  assert.ok(moved > 40, `strzałka rusza glutem po prawej: ${moved}`);
+  await autopilot(page, 2);
+  await page.evaluate(() => { window.__app.play.session.match.state.score = [0, 10]; });
+  await page.waitForFunction(() => window.__app.play?.showResult, null, { timeout: 120000 });
+  await page.waitForTimeout(300);
+  await shot(page, '20-po-prawej-wynik');
+  assert.match(await focused(page), /Następny rywal/, 'wygrana po prawej liczy się tak samo');
+  const saved = await page.evaluate((id) => JSON.parse(localStorage.getItem(`gorlicjada.rivals.${id}`)), gameId);
+  assert.ok(saved[rivals[1].id][0] >= 11 && saved[rivals[1].id][1] < saved[rivals[1].id][0], `zapis: mój wynik pierwszy, ${saved[rivals[1].id]}`);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.card');
+  await flip('Strona: lewa');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#overlay', { state: 'hidden' });
+  await page.reload(); // wyłącza autopilota
+  await page.waitForFunction(() => window.__app?.attract);
+  log('gra solo po prawej stronie');
 }
 
 /** Podium otwiera następną trasę, nagroda kupuje auto, a kariera zostaje po odświeżeniu strony. */

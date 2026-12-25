@@ -1,5 +1,6 @@
 // Postacie Siatkoglutów: ciało z galaretki, mina i strój. Ten sam kod rysuje grę i karty rywali w menu.
 import { glowSprite } from '/core/fx.js';
+import { MASTER_COSTUMES, MASTER_SKINS } from './costumes.js';
 import { BLOB, GROUND } from './sim.js';
 
 const TAU = Math.PI * 2;
@@ -9,7 +10,7 @@ export const PLAYERS = [
   { light: '#8ff0e2', base: '#17b3a3', dark: '#0b7470', line: '#07504f', hat: '#d92b46', hatDark: '#9c1530', confetti: ['#17b3a3', '#8ff0e2', '#ffc44d', '#ffffff'] },
 ];
 
-/** Wygląd rywali z game.json. brows: stałe brwi (ujemne to zmarszczone). */
+/** Wygląd rywali z game.json. brows: stałe brwi (ujemne to zmarszczone), lids: kolor zamkniętych oczu, gdy giną na masce. */
 export const RIVAL_SKINS = {
   kluska: { costume: 'kluska', light: '#fff4d8', base: '#e9cb95', dark: '#b88e52', line: '#6d4a22', confetti: ['#e9cb95', '#fff4d8', '#6fae4a', '#ffffff'] },
   babcia: { costume: 'babcia', light: '#e0c8ff', base: '#a87fdc', dark: '#6c479f', line: '#43246e', confetti: ['#a87fdc', '#e0c8ff', '#d92b46', '#ffffff'] },
@@ -17,6 +18,7 @@ export const RIVAL_SKINS = {
   taran: { costume: 'taran', brows: -3, light: '#a9c0ff', base: '#4c6bd6', dark: '#2a3f94', line: '#182765', confetti: ['#4c6bd6', '#a9c0ff', '#f2dfb8', '#ffffff'] },
   mur: { costume: 'mur', brows: -0.6, light: '#d3dfd2', base: '#8ba38d', dark: '#566d5c', line: '#2f4337', confetti: ['#8ba38d', '#d3dfd2', '#7a5236', '#ffffff'] },
   halny: { costume: 'halny', brows: -1.5, light: '#ffffff', base: '#b9dcf4', dark: '#6b9ccd', line: '#274a7c', confetti: ['#b9dcf4', '#ffffff', '#ffc93c', '#d92b46'] },
+  ...MASTER_SKINS,
 };
 
 function blobPath(ctx) {
@@ -124,18 +126,21 @@ export function drawGlut(ctx, b, f, { skin: s, side: i, ball, rally = false, tim
   ctx.ellipse(31, -48, 2, 3.4, 0.2, 0, TAU);
   ctx.fill();
 
+  wear.under?.(ctx, f, s, i, turnOf(ball.x - b.x));
   const cx = drawFace(ctx, b, f, s, ball, rally);
   wear.front(ctx, f, s, i, cx);
   ctx.restore();
 }
+
+/** O ile twarz obraca się w bok, za piłką. */
+const turnOf = (dx) => Math.max(-1, Math.min(1, dx / 170)) * 7;
 
 /** Zwraca, o ile twarz jest przesunięta w bok, żeby okulary i wąsy trafiły na miejsce. */
 function drawFace(ctx, b, f, s, ball, rally) {
   const dx = ball.x - b.x;
   const dy = ball.y - (b.y - 92);
   const d = Math.hypot(dx, dy) || 1;
-  const look = Math.max(-1, Math.min(1, dx / 170));
-  const cx = look * 7;
+  const cx = turnOf(dx);
   const eyeY = -88;
   const shut = f.blink < 0;
   const happy = f.mood > 0;
@@ -152,7 +157,7 @@ function drawFace(ctx, b, f, s, ball, rally) {
   for (const k of [-1, 1]) {
     const ex = cx + k * 13;
     if (shut || happy) {
-      ctx.strokeStyle = s.line;
+      ctx.strokeStyle = s.lids ?? s.line;
       ctx.lineWidth = 3.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -570,6 +575,7 @@ const COSTUMES = {
   taran: { back: horns, front: wool },
   mur: { front: ushanka },
   halny: { back: feather, front: highlander },
+  ...MASTER_COSTUMES,
 };
 
 const still = (value = 0) => ({ value });

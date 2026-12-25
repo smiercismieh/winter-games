@@ -1,5 +1,6 @@
 // Bot treningowy. Gra na tych samych przyciskach co człowiek i celowo popełnia błędy.
 import { BTN } from '../../shared/constants.js';
+import { MASTERS, createMaster, master } from './master.js';
 import { BALL_R, BLOB, GROUND, HIT_V, HOME, JUMP_V, MAX_TOUCHES, NET, RUN_V, SERVE_Y, WORLD, forceOf, launch, moveBall, moveBlob } from './sim.js';
 
 const HEAD_REACH = BLOB.headR + BALL_R;
@@ -29,7 +30,7 @@ const RIVALS = {
 };
 
 /** level: 0 łatwy, 1 średni, 2 trudny albo nazwa rywala */
-export const createBotMemory = (seed = 7, level = 1) => ({
+export const createBotMemory = (seed = 7, level = 1) => (MASTERS[level] ? createMaster(seed, level) : {
   ...BASE, ...(RIVALS[level] ?? LEVELS[level]), rng: seed >>> 0 || 7, touch: -1, offset: 26, wrong: 0, ready: 0, wait: 0, set: 0, hunt: false, placed: false, plan: null,
 });
 
@@ -40,6 +41,7 @@ function rand(m) {
 
 /** Kontrakt: (stan, miejsce, pamięć) => bity przycisków */
 export function bot(s, side, m) {
+  if (m.master) return master(s, side, m);
   const me = s.blobs[side];
   const away = side ? 1 : -1; // kierunek od siatki
   const { ball } = s;

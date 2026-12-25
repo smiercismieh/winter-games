@@ -81,16 +81,27 @@ function nextRival(game) {
   return i < 0 ? game.rivals.length : i;
 }
 
+/** Po której stronie gracz stoi w trybie solo: 0 po lewej, 1 po prawej. Wybiera się to w grach z `sides` w game.json. */
+const sideOf = (game) => (game.sides && store.get(`side.${game.id}`) === '1' ? 1 : 0);
+
+/** Przycisk do okna przed grą solo: przechodzi na drugą stronę. */
+function sideAct(game) {
+  const side = sideOf(game);
+  return game.sides && [`Strona: ${side ? 'prawa' : 'lewa'}`, () => { audio.ui(); store.set(`side.${game.id}`, String(1 - side)); render(); }];
+}
+
 const isChampion = (game) => !!game.rivals && nextRival(game) === game.rivals.length;
 
-/** Zapisuje wygraną. Zwraca true, gdy właśnie padł ostatni z rywali. */
+/** Ile nagród (`prize` w game.json) gracz już zdobył. */
+const prizesOf = (game) => (game.rivals ?? []).filter((r) => r.prize && beaten(game)[r.id]).length;
+
+/** Zapisuje wygraną. Zwraca nagrodę, jeśli rywal ją ma i padł po raz pierwszy. */
 function beatRival(game, rival, [mine, theirs]) {
-  const was = isChampion(game);
   const done = beaten(game);
   const best = done[rival.id];
   if (!best || mine - theirs > best[0] - best[1]) done[rival.id] = [mine, theirs];
   store.set(`rivals.${game.id}`, JSON.stringify(done));
-  return !was && isChampion(game);
+  return best ? null : rival.prize ?? null;
 }
 
 // ---------- kariera: gra z polami stages i garage w game.json ----------
@@ -160,7 +171,7 @@ async function startAttract() {
   try {
     const { sim, client, bot } = await loadGame(shown.id);
     if (app.play || app.selected !== game) return;
-    const view = client.createView({ audio: silentAudio, calm, game: shown, champion: isChampion(shown) });
+    const view = client.createView({ audio: silentAudio, calm, game: shown, prizes: prizesOf(shown) });
     const drivers = Array.from({ length: playersOf(shown).max }, (_, i) => botDriver(bot, i, 1));
     const session = new LocalSession({ sim, seed: newSeed(), onEvent: (e) => view.event(e), drivers, setup: { stage: stageFor(shown) } });
     session.match.count = 1;
@@ -198,19 +209,19 @@ async function beginPlay({ mode, game, bots = null, slot = 0, players = 2, n = 0
   if (mode === 'net' && !inMatch()) return;
   app.attract = null;
   const rival = (!cup && game.rivals?.find((r) => r.id === bots)) || null;
+  if (mode === 'solo' && !cup) slot = sideOf(game);
   route ??= stageFor(game, pick, last);
   const own = career && careerOf(game);
   const setup = own ? { stage: route, career: true, pace: own.pace, car: game.garage ? own.car : null } : { stage: route, car: null };
-  const view = mod.client.createView({ audio, calm, game, rival, champion: mode !== 'net' && isChampion(game) });
+  const view = mod.client.createView({ audio, calm, game, rival, side: mode === 'solo' ? slot : 0, prizes: mode === 'net' ? 0 : prizesOf(game) });
   const onEvent = (e) => view.event(e);
   const play = { mode, game, bots, rival, slot, id, cup, pick, stage: route, career, view, shownCount: null, overAt: 0, lastStatus: null };
   if (mode === 'net') {
     play.session = new NetSession({ sim: mod.sim, slot, players, n, send: (m) => conn.fast(m), onEvent, setup });
   } else {
     const humans = mode === 'duo' ? 2 : 1;
-    const drivers = Array.from({ length: humans }, (_, i) => () => input.read(i));
     const total = cup ? cup.points.length : bots === null ? humans : playersOf(game).max;
-    while (drivers.length < total) drivers.push(botDriver(mod.bot, drivers.length, bots));
+    const drivers = Array.from({ length: total }, (_, i) => (i >= slot && i < slot + humans ? () => input.read(i - slot) : botDriver(mod.bot, i, bots)));
     play.session = new LocalSession({ sim: mod.sim, seed: newSeed(), onEvent, drivers, setup });
     players = total;
     if (mode === 'duo') play.slot = null;
@@ -307,9 +318,11 @@ function names() {
     return Array.from({ length: p.players }, (_, i) => slots?.[i]?.name ?? p.names?.[i] ?? `Gracz ${i + 1}`);
   }
   const mine = store.get('name') || 'Gracz 1';
-  if (p.rival) return [mine, p.rival.name];
   if (p.career) return [mine];
-  if (!isParty(p.game) && !p.cup) return [mine, p.mode === 'solo' ? `Bot (${LEVELS[p.bots].toLowerCase()})` : 'Gracz 2'];
+  if (!isParty(p.game) && !p.cup) {
+    const both = [mine, p.rival?.name ?? (p.mode === 'solo' ? `Bot (${LEVELS[p.bots].toLowerCase()})` : 'Gracz 2')];
+    return p.slot === 1 ? both.reverse() : both;
+  }
   const humans = p.mode === 'duo' ? [mine, 'Gracz 2'] : [mine];
   return [...humans, ...BOT_NAMES].slice(0, p.players);
 }
@@ -384,8 +397,8 @@ function updateHud(p, now) {
     p.lastStatus = status;
     p.overAt = status === 'over' ? now : 0;
     if (status === 'over' && p.cup) p.cup = scoreCup(p.cup, score, p.session.info.winner, p.game.span);
-    if (status === 'over' && p.rival && p.session.info.winner === 0) {
-      p.crowned = beatRival(p.game, p.rival, score);
+    if (status === 'over' && p.rival && p.session.info.winner === p.slot) {
+      p.prize = beatRival(p.game, p.rival, [score[p.slot], score[1 - p.slot]]);
       app.lastRival = null; // na kartach czeka już następny
     }
     if (status === 'over' && p.career) {
@@ -614,10 +627,10 @@ function currentDialog() {
   if (over) {
     if (cup) return { ...result, acts: [['Następna gra', () => nextLocal(p)], ['Wróć do menu', leavePlay]] };
     const again = () => beginPlay({ mode: p.mode, game: p.game, bots: p.bots, pick: p.pick, career: p.career });
-    if (p.rival) return rivalResult(p, result, winner === 0, again);
+    if (p.rival) return rivalResult(p, result, winner === p.slot, again);
     if (p.career) return careerResult(p, again);
     const change = (p.bots !== null || p.game.stages) && [p.game.stages ? `Inna ${placeOf(p.game).nom}` : 'Zmień poziom', () => { endPlay(); app.ask = p.mode; render(); }];
-    const title = !isParty(p.game) && p.mode === 'solo' && winner === 1 ? 'Tym razem bot' : result.title;
+    const title = !isParty(p.game) && p.mode === 'solo' && winner !== p.slot ? 'Tym razem bot' : result.title;
     return { ...result, title, acts: [['Jeszcze raz', again], change, ['Wróć do menu', leavePlay]].filter(Boolean) };
   }
   return status === 'paused' ? pauseDialog(null) : null;
@@ -630,8 +643,8 @@ function rivalResult(p, result, won, again) {
   const acts = [['Jeszcze raz', again], [more ? 'Następny rywal' : 'Inny rywal', pick], ['Wróć do menu', leavePlay]];
   if (more) acts.unshift(acts.splice(1, 1)[0]);
   return {
-    ...result, title: p.crowned ? 'Mistrz pokonany!' : won ? result.title : `Tym razem ${p.rival.name}`,
-    text: `${p.rival.name}: „${won ? p.rival.loses : p.rival.wins}”`, note: p.crowned ? p.game.champion : null, acts,
+    ...result, title: p.prize ? p.prize.title : won ? result.title : `Tym razem ${p.rival.name}`,
+    text: `${p.rival.name}: „${won ? p.rival.loses : p.rival.wins}”`, note: p.prize?.text ?? null, acts,
   };
 }
 
@@ -641,14 +654,14 @@ function rivalDialog(game) {
   const next = nextRival(game);
   const last = game.rivals.findIndex((r) => r.id === app.lastRival);
   return {
-    title: 'Wybierz rywala', plain: true, esc: closeAsk, focus: last >= 0 ? last : Math.min(next, game.rivals.length - 1),
+    title: 'Wybierz rywala', plain: true, esc: closeAsk, focus: last >= 0 ? last : Math.min(next, game.rivals.length - 1), grid: game.rivals.length > 6 ? 'six folk' : '',
     cards: game.rivals.map((r, i) => ({
       name: i > next ? '?' : r.name, about: r.about, hidden: i > next,
       mark: done[r.id] ? done[r.id].join(' : ') : i === next ? 'do pokonania' : '',
       draw: (canvas) => loadGame(game.id).then(({ client }) => client.drawPortrait(canvas, r.id, { hidden: i > next })).catch(console.error),
       run: () => { audio.ui(); beginPlay({ mode: 'solo', game, bots: r.id }); },
     })),
-    acts: [['Wróć', closeAsk]],
+    acts: [sideAct(game), ['Wróć', closeAsk]].filter(Boolean),
   };
 }
 
@@ -867,7 +880,7 @@ function renderDialog() {
     c.draw(canvas);
     const pick = (e) => e.currentTarget.focus({ preventScroll: true });
     return h('button', { class: 'card', type: 'button', 'data-row': 'cards', disabled: c.hidden, 'aria-label': c.hidden ? c.label ?? 'Zakryty rywal' : [c.name, c.mark, c.record].filter(Boolean).join(', '), onclick: tap(c.name, c.run), onfocus: () => { about.textContent = c.about; }, onmouseenter: pick },
-      canvas, h('span', { class: 'who' }, c.name), (c.mark || !dialog.grid) && h('span', { class: `mark${c.good === false ? ' plain' : ''}` }, c.mark), c.record && h('span', { class: 'record' }, c.record));
+      canvas, h('span', { class: 'who' }, c.name), (c.mark || !dialog.grid || dialog.grid.includes('folk')) && h('span', { class: `mark${c.good === false ? ' plain' : ''}` }, c.mark), c.record && h('span', { class: 'record' }, c.record));
   });
   const field = dialog.input && h('input', { id: 'field', value: dialog.input.value, maxLength: 14, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done' });
   const card = h('form', { class: `dialog${dialog.cards ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title', onsubmit: (e) => { e.preventDefault(); if (dialog.input) dialog.acts[0][1](); } },

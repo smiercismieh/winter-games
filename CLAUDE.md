@@ -15,7 +15,7 @@ Zanim wymyślisz albo zaczniesz kolejną grę, przeczytaj tę tabelę. Po każdy
 
 | Gra | Ocena użytkownika | Data |
 | --- | --- | --- |
-| Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone). Po zagraniu w sześć pozostałych: „zdecydowanie najlepsza”. Po meczach po sieci 25.12.2026: nie podobał się słup za graczem, „koniec ekranu to koniec boiska” (poprawione). Ścięcie i kiwka oraz rywale w trybie solo czekają na ocenę | 24-25.12.2026 |
+| Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone). Po zagraniu w sześć pozostałych: „zdecydowanie najlepsza”. Po meczach po sieci 25.12.2026: nie podobał się słup za graczem, „koniec ekranu to koniec boiska” (poprawione). Po graniu z rywalami w trybie solo: „więcej trudniejszych przeciwników”, a obecnych nie ruszać, „żeby aktualne rekordy były nadal aktualne”. Druga szóstka (Kominiarz, Bandzior, Zawiadowca, Dzwonnik, Lis, Pani Zima) czeka na ocenę. Na prośbę: „opcja wyboru strony dla singleplayera” | 24-25.12.2026 |
 | Skoki | Pierwsza wersja (zające skaczące naraz): „kiepskie, bardziej coś typu Deluxe Ski Jump 2”, a skakanie naraz „nie wiem, czy jest najlepszym pomysłem”. Zrobione od nowa: po kolei, wiatr, telemark, noty sędziów, osiem skoczni, kariera. Po graniu: „znacznie lepsze niż były” | 25.12.2026 |
 | Elfie figle i Trójbój | „Głosy z sali: nowożytny trójbój - siatkówka, skoki narciarskie i elfie figle”; ma nie zależeć od refleksu, żeby nie dokuczały skoki pingu. Czekają na ocenę | |
 | Autokros | Zamówiony przez użytkownika 25.12.2026: „odwzorowujemy gierkę, której się nie da nigdzie kupić i pobrać - Autocross Racing”, core jak w oryginale (KJM, 2007), klimat może być świąteczny. Po graniu: szarpało, gdy na okrążeniu pojawiał się napis (poprawione), a wyścigi „za proste” (rywale przyspieszeni, do wyboru trzy tempa). Po poprawkach, na średnim tempie: „też spoko się wydaje”. Najwyższego tempa jeszcze nie próbował | 25.12.2026 |
@@ -82,9 +82,12 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 **`game.json`**: `title`, `description` (zasady w 1-3 krótkich zdaniach), `order`, `players` (jeśli więcej niż dwie osoby), `accent` (kontrast z bielą min. 4,5:1), `keys` (podpowiedzi), `touch` (`pad`, `buttons`), `poster` (kadr plakatu do menu, opis w `tools/poster.js`).
 
 **Rywale** (nieobowiązkowe, dla gry na dwie osoby): pole `rivals` w `game.json` zamienia w trybie solo trzy poziomy na przeciwników pokonywanych po kolei. HUB sam robi karty, sylwetki, zapis postępu i napisy po meczu. Wzór: `games/siatkogluty/`.
-- `rivals`: lista `{ id, name, about, hello, wins, loses }` od najłatwiejszego (co robi, powitanie, co mówi po wygranej i po porażce), `champion`: zdanie o nagrodzie za pokonanie wszystkich
+- `rivals`: lista `{ id, name, about, hello, wins, loses }` od najłatwiejszego (co robi, powitanie, co mówi po wygranej i po porażce), `prize: { title, text }` u rywali, za których coś się dostaje (ostatni musi go mieć)
 - `createBotMemory(seed, id)` przyjmuje też `id` rywala. Rywale mają różnić się stylem, a nie tylko siłą, i każdy następny ma wygrywać z poprzednim (pilnuje test)
-- `createView` dostaje `rival` (cały wpis albo `null`) i `champion`, a `client.js` eksportuje `drawPortrait(canvas, id, { hidden })`. Rywal może mieć własne kolory, bo gra tylko na jednym urządzeniu
+- **Raz oddanych rywali się nie zmienia.** Zapisane wyniki mają zachować wartość, więc nowych dopisuje się na końcu listy, a pierwszej szóstki pilnuje test z dokładnymi wynikami meczów. Zmiana fizyki w `sim.js` też zmienia ich siłę
+- Trudny rywal ma być trudny przez umiejętności, a nie przez sam krótszy refleks. W `master.js` rywal odgrywa pomysły na tej samej fizyce co gra i myli się przez `blur` i `slip`. Najwięcej siły daje `guard` (ustawia się pod atak), a stylu: `block`, `bank`, `tempo`, `high`, `late`
+- `createView` dostaje `rival` (cały wpis albo `null`) i `prizes` (ile nagród gracz już ma), a `client.js` eksportuje `drawPortrait(canvas, id, { hidden })`. Rywal może mieć własne kolory, bo gra tylko na jednym urządzeniu
+- `"sides": true` w `game.json` (gra na dwie osoby z podziałem na strony) dodaje w oknie rywali przycisk „Strona: lewa/prawa”, zapamiętywany w przeglądarce. Gracz dostaje wtedy pozycję 0 albo 1, a `createView` dostaje ją jako `side`, więc rywal, jego powitanie i nagrody mają działać po obu stronach. Wynik z rywalem zapisuje się zawsze jako [mój, jego]. Turniej i Trójbój zostają przy lewej
 - Poziomy 0-2 zostają: używa ich turniej, pokaz w menu i testy
 
 **Trasy i kariera** (nieobowiązkowe): pola `stages`, `garage` i `field` w `game.json`. Wzór: `games/autokros/`.
@@ -172,7 +175,7 @@ Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie o
 Przedstawione użytkownikowi 25.12.2026. Po kolei, każdy oddany do zagrania osobno:
 
 1. Ścięcie i kiwka zależne od ruchu gluta: zrobione, czeka na ocenę.
-2. Rywale z charakterem w trybie solo, każdy z innym stylem gry, aż do mistrza: zrobione, czeka na ocenę.
+2. Rywale z charakterem w trybie solo: zrobione. Po pierwszej szóstce użytkownik poprosił o trudniejszych, więc za Halnym jest druga (`games/siatkogluty/master.js`), która czeka na ocenę.
 3. Historia pojedynków z bratem: bilans, najdłuższa wymiana, seria, rewanż jednym klawiszem.
 4. Inne boiska o innym tempie, te same zasady. Na końcu.
 

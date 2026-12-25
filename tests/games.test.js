@@ -166,18 +166,19 @@ for (const game of discoverGames(ROOT)) {
       const ids = game.rivals.map((r) => r.id);
       assert.equal(new Set(ids).size, ids.length);
       for (const r of game.rivals) for (const key of ['name', 'about', 'hello', 'wins', 'loses']) assert.ok(r[key], `${r.id}: ${key}`);
-      assert.ok(game.champion, 'game.json: champion');
+      assert.ok(game.rivals.at(-1).prize && game.rivals.every((r) => !r.prize || (r.prize.title && r.prize.text)), 'ostatni rywal ma nagrodę');
       const report = [];
+      const rounds = 16; // najlepsi grają ze sobą długo
       for (let i = 1; i < ids.length; i++) {
         let won = 0;
-        for (let seed = 0; seed < 30; seed++) {
+        for (let seed = 0; seed < rounds; seed++) {
           const side = seed % 2;
           const { s } = playBots(seed, side ? [ids[i - 1], ids[i]] : [ids[i], ids[i - 1]]);
           assert.notEqual(s.winner, null, `${ids[i]} z ${ids[i - 1]}: mecz bez końca`);
           if (s.winner === side) won++;
         }
-        report.push(`${ids[i]} ${won}/30`);
-        assert.ok(won >= 19, `${ids[i]} wygrał z ${ids[i - 1]} tylko ${won}/30`);
+        report.push(`${ids[i]} ${won}/${rounds}`);
+        assert.ok(won >= rounds * 0.6, `${ids[i]} wygrał z ${ids[i - 1]} tylko ${won}/${rounds}`);
       }
       t.diagnostic(`wygrane z poprzednikiem: ${report.join(', ')}`);
     });

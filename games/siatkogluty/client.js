@@ -16,9 +16,12 @@ const SMASHED = 0.35; // od tej siły odbicie brzmi i wygląda jak ścięcie
 
 export { drawPortrait } from './glut.js';
 
-/** rival: przeciwnik z game.json w grze solo. champion: czy gracz pokonał już wszystkich. */
-export function createView({ audio, calm, rival = null, champion = false }) {
-  const skins = [champion ? { ...PLAYERS[0], gold: true } : PLAYERS[0], rival ? RIVAL_SKINS[rival.id] : PLAYERS[1]];
+/** rival: przeciwnik z game.json w grze solo. side: po której stronie stoi w niej gracz. prizes: ile nagród ma (złoty pompon za Halnego, korona za Panią Zimę). */
+export function createView({ audio, calm, rival = null, side: own = 0, prizes = 0 }) {
+  const skins = PLAYERS.map((skin, i) => {
+    if (i !== own) return rival ? RIVAL_SKINS[rival.id] : skin;
+    return prizes > 1 ? { ...skin, costume: 'crown' } : { ...skin, gold: prizes > 0 };
+  });
   const GLOW = skins.map((s) => rgb(s.base));
   const back = document.createElement('canvas');
   const fx = new Particles(420);
@@ -459,11 +462,13 @@ export function createView({ audio, calm, rival = null, champion = false }) {
     ctx.save();
     ctx.font = '700 27px Grandstander, sans-serif';
     const w = ctx.measureText(rival.hello).width + 46;
-    const x = Math.min(HOME[1] + 74, WORLD.w - 12 - w);
+    const d = own ? -1 : 1; // dymek odchyla się od siatki
+    const at = HOME[1 - own];
+    const x = own ? Math.max(at - 74 - w, 12) : Math.min(at + 74, WORLD.w - 12 - w);
     const y = GROUND - 236;
-    ctx.translate(HOME[1] + 60, y + 74);
+    ctx.translate(at + d * 60, y + 74);
     ctx.scale(0.7 + 0.3 * k * (2.2 - 1.2 * k), 0.7 + 0.3 * k * (2.2 - 1.2 * k));
-    ctx.translate(-HOME[1] - 60, -y - 74);
+    ctx.translate(-at - d * 60, -y - 74);
     ctx.globalAlpha = k;
     ctx.fillStyle = '#fffdf8';
     ctx.shadowColor = 'rgba(8,11,36,.45)';
@@ -474,9 +479,9 @@ export function createView({ audio, calm, rival = null, champion = false }) {
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.beginPath(); // ogonek
-    ctx.moveTo(HOME[1] + 94, y + 48);
-    ctx.quadraticCurveTo(HOME[1] + 86, y + 69, HOME[1] + 58, y + 78);
-    ctx.quadraticCurveTo(HOME[1] + 106, y + 78, HOME[1] + 128, y + 48);
+    ctx.moveTo(at + d * 94, y + 48);
+    ctx.quadraticCurveTo(at + d * 86, y + 69, at + d * 58, y + 78);
+    ctx.quadraticCurveTo(at + d * 106, y + 78, at + d * 128, y + 48);
     ctx.fill();
     ctx.fillStyle = '#1b2a4a';
     ctx.textAlign = 'center';

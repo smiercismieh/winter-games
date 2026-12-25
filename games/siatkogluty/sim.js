@@ -14,7 +14,7 @@ export const MAX_TOUCHES = 3;
 const JUMP = BTN.up | BTN.a;
 const SUB = 4; // podkroki fizyki na tick
 const DT = 1 / 60 / SUB;
-const BALL_G = 2000;
+export const BALL_G = 2000;
 export const HIT_V = 1300;
 export const RUN_V = 505;
 export const JUMP_V = 1500;
@@ -164,13 +164,28 @@ export function moveBall(ball, events, dt = DT) {
 function hitBall(s, side, events) {
   const { ball } = s;
   const b = s.blobs[side];
-  const parts = [[b.y - BLOB.headY, BLOB.headR], [b.y - BLOB.bodyY, BLOB.bodyR]];
-  for (const [cy, r] of parts) {
+  const at = contact(ball, b);
+  if (!at) return;
+  const { nx, ny } = at;
+  ball.x = at.x;
+  ball.y = at.y;
+  // Kierunek zależy od miejsca trafienia. Na tym polega cała gra.
+  // W wyskoku dochodzi do tego ruch gluta. Zagrywka jest zawsze taka sama.
+  const force = s.phase === 'rally' && b.y < GROUND ? forceOf(b.push, nx) : 0;
+  launch(ball, nx, ny, force);
+  if (s.phase === 'dead') { ball.vx *= 0.5; ball.vy *= 0.5; }
+  onTouch(s, side, events, nx, ny, force);
+}
+
+/** Zetknięcie piłki z głową albo brzuchem gluta: kierunek odbicia i miejsce piłki. null, gdy się nie stykają. */
+export function contact(ball, b) {
+  for (let part = 0; part < 2; part++) {
+    const cy = b.y - (part ? BLOB.bodyY : BLOB.headY);
+    const reach = (part ? BLOB.bodyR : BLOB.headR) + BALL_R;
     const dx = ball.x - b.x;
     const dy = ball.y - cy;
     const d = Math.hypot(dx, dy) || 1;
-    if (d >= r + BALL_R) continue;
-    const reach = r + BALL_R;
+    if (d >= reach) continue;
     let nx = dx / d;
     let ny = dy / d;
     // Piłka wciśnięta w ścianę lub siatkę nie może się zaklinować: wyskakuje górą.
@@ -180,16 +195,9 @@ function hitBall(s, side, events) {
       nx = Math.max(-0.98, Math.min(0.98, (free - b.x) / reach));
       ny = -Math.sqrt(1 - nx * nx);
     }
-    ball.x = b.x + nx * reach;
-    ball.y = cy + ny * reach;
-    // Kierunek zależy od miejsca trafienia. Na tym polega cała gra.
-    // W wyskoku dochodzi do tego ruch gluta. Zagrywka jest zawsze taka sama.
-    const force = s.phase === 'rally' && b.y < GROUND ? forceOf(b.push, nx) : 0;
-    launch(ball, nx, ny, force);
-    if (s.phase === 'dead') { ball.vx *= 0.5; ball.vy *= 0.5; }
-    onTouch(s, side, events, nx, ny, force);
-    return;
+    return { nx, ny, x: b.x + nx * reach, y: cy + ny * reach };
   }
+  return null;
 }
 
 /** Siła ataku. Liczy się piłka z boku: ta nad głową odbija się zawsze tak samo. */

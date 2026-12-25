@@ -2,6 +2,7 @@
   "title": "Siatkogluty",
   "description": "Odbijaj głową, nie daj piłce spaść po swojej stronie. W wyskoku leć na piłkę, a ją zetniesz. Najwyżej trzy odbicia, gra do 11 z przewagą dwóch.",
   "order": 1,
+  "sides": true,
   "accent": "#d32f4e",
   "keys": [
     { "buttons": ["left", "right"], "label": "ruch" },
@@ -14,8 +15,13 @@
     { "id": "cwaniak", "name": "Cwaniak", "about": "Lubi kiwać: skacze jak do ścięcia, a piłka spada tuż za siatką.", "hello": "Patrz uważnie. Albo nie.", "wins": "Siatka tu, piłka tam.", "loses": "Księżyc mnie oślepił." },
     { "id": "mur", "name": "Mur", "about": "Odbiera prawie wszystko. Cierpliwością nie wygrasz, trzeba ścinać.", "hello": "Próbuj.", "wins": "Nic nie przeszło.", "loses": "Przeciek." },
     { "id": "taran", "name": "Taran", "about": "Ścina wszystko, co leci. Czasem w siatkę.", "hello": "Zaraz będzie głośno.", "wins": "Nawet się nie rozgrzałem.", "loses": "Siatka była za wysoko." },
-    { "id": "halny", "name": "Halny", "about": "Mistrz. Umie to, co wszyscy poprzedni razem.", "hello": "Zapowiadają wiatr.", "wins": "Wiało, co?", "loses": "Cisza po burzy. Dobra robota." }
+    { "id": "halny", "name": "Halny", "about": "Mistrz. Umie to, co wszyscy poprzedni razem.", "hello": "Zapowiadają wiatr.", "wins": "Wiało, co?", "loses": "Cisza po burzy. Dobra robota.", "prize": { "title": "Mistrz pokonany!", "text": "Od teraz grasz w czapce ze złotym pomponem." } },
+    { "id": "kominiarz", "name": "Kominiarz", "about": "Skacze razem z tobą i blokuje ścięcia. Zagraj nad nim albo go oszukaj.", "hello": "Złap się za guzik.", "wins": "Komin zatkany.", "loses": "Masz dziś szczęście." },
+    { "id": "bandzior", "name": "Bandzior", "about": "Gra o bandę: piłka wraca od ściany za twoimi plecami.", "hello": "Ściana gra ze mną.", "wins": "Od ściany do ściany.", "loses": "Ściana mnie wydała." },
+    { "id": "zawiadowca", "name": "Zawiadowca", "about": "Atakuje z pierwszej piłki. Nie ma kiedy odetchnąć.", "hello": "Proszę wsiadać, odjazd!", "wins": "Zgodnie z rozkładem.", "loses": "Opóźnienie może ulec zmianie." },
+    { "id": "dzwonnik", "name": "Dzwonnik", "about": "Cierpliwie wystawia, a potem wali z samej góry.", "hello": "Komu dziś zadzwonić?", "wins": "Bim-bam.", "loses": "Sznur się zerwał." },
+    { "id": "lis", "name": "Lis", "about": "Patrzy, dokąd biegniesz, i gra w drugą stronę.", "hello": "Już wiem, gdzie pobiegniesz.", "wins": "Tropy prowadziły gdzie indziej.", "loses": "Dałem się podejść." },
+    { "id": "zima", "name": "Pani Zima", "about": "Umie wszystko i prawie się nie myli.", "hello": "Tu rządzę ja.", "wins": "Do zobaczenia za rok.", "loses": "Idzie wiosna.", "prize": { "title": "Pani Zima pokonana!", "text": "Jej lodowa korona jest teraz twoja." } }
   ],
-  "champion": "Od teraz grasz w czapce ze złotym pomponem.",
   "poster": { "seed": 9, "at": 9.05, "w": 520, "x": 375, "y": 396 }
 }
