@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SECRET, finishRace, isMaster, openStage, prizeFor, readCareer, takeCar } from '../public/core/career.js';
+import { beatRecord, recordOf } from '../public/core/records.js';
 import { ROOT } from '../server/app.js';
 import { discoverGames } from '../server/games.js';
 
@@ -69,3 +70,19 @@ for (const g of discoverGames(ROOT).filter((x) => x.stages)) {
     t.diagnostic(report.join(', '));
   });
 }
+
+test('własne rekordy: zostaje najlepszy wynik, osobno na każdej trasie, a zepsuty zapis nie przeszkadza', (t) => {
+  const box = new Map();
+  globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+  t.after(() => { delete globalThis.localStorage; });
+  assert.equal(recordOf('skoki', 'gorlice'), null);
+  assert.equal(beatRecord('skoki', 'gorlice', 54.5), true);
+  assert.equal(beatRecord('skoki', 'gorlice', 54.5), false);
+  assert.equal(beatRecord('skoki', 'gorlice', 51), false);
+  assert.equal(beatRecord('skoki', 'magura', 201), true);
+  assert.equal(beatRecord('skoki', 'gorlice', 57), true);
+  assert.deepEqual([recordOf('skoki', 'gorlice'), recordOf('skoki', 'magura'), recordOf('autokros', 'gorlice')], [57, 201, null]);
+  box.set('gorlicjada.skoki.records', '{zepsute');
+  assert.equal(recordOf('skoki', 'gorlice'), null);
+  assert.equal(beatRecord('skoki', 'gorlice', 40), true);
+});

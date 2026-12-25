@@ -16,7 +16,7 @@ const url = `http://localhost:${server.port}`;
 const gameId = process.argv[2] ?? server.games.at(-1).id;
 const many = (server.games.find((g) => g.id === gameId)?.players?.max ?? 2) > 2; // gra dla więcej niż dwóch osób
 const rivals = server.games.find((g) => g.id === gameId)?.rivals; // solo z rywalami zamiast poziomów bota
-const { stages, garage, field } = server.games.find((g) => g.id === gameId) ?? {}; // solo to kariera na kolejnych trasach
+const { stages, garage, field, records } = server.games.find((g) => g.id === gameId) ?? {}; // solo to kariera na kolejnych trasach
 const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
 const errors = [];
 const log = (msg) => console.log(`  ok  ${msg}`);
@@ -155,6 +155,7 @@ async function careerScenario(page) {
   assert.equal(await locked(), stages.length - 2);
   await page.waitForTimeout(400);
   await shot(page, '16-kariera');
+  if (records) assert.match(await page.evaluate(() => document.querySelector('.card').textContent), /rekord \d+(,\d)?\s\S+$/, 'karta pokazuje własny rekord');
   if (garage) {
     await page.keyboard.press('ArrowDown');
     assert.match(await focused(page), /Garaż/);
@@ -373,7 +374,7 @@ async function gameScenario() {
   await c.waitForTimeout(1200);
   await shot(c, '12-telefon-menu');
   await c.getByRole('button', { name: /solo/ }).tap();
-  await c.getByRole('button', { name: rivals ? rivals[0].name : stages ? new RegExp(stages[0].name) : /Łatw/ }).tap();
+  await c.getByRole('button', { name: rivals ? rivals[0].name : stages ? new RegExp(stages[0].name.replace(/\s/g, '\\s')) : /Łatw/ }).tap();
   await status(c, 'playing');
   await wallsAtEdges(c);
   await c.waitForTimeout(600);

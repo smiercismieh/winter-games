@@ -9,6 +9,7 @@ import { Input } from '/core/input.js';
 import { LinkMeter } from '/core/link.js';
 import { drawLogo } from '/core/logo.js';
 import { setupNav } from '/core/nav.js';
+import { recordOf } from '/core/records.js';
 import { WORLD as PODIUM, createPodium } from '/core/podium.js';
 import { LocalSession, NetSession } from '/core/session.js';
 import { Stage } from '/core/stage.js';
@@ -101,6 +102,11 @@ const placeOf = (game) => ({ nom: 'trasa', acc: 'trasę', gen: 'trasy', ask: 'Kt
 /** Czy wynik to miejsce w stawce. W grze z polem points ludzie liczą między sobą punkty, a stawka jest tylko w karierze. */
 const placed = (game, career) => !!game.field && (career || !game.points);
 const saveCareer = (game, career) => store.set(`career.${game.id}`, JSON.stringify(career));
+/** Podpis własnego rekordu na karcie: pole records w game.json to jednostka, np. metry. */
+function ownRecord(game, stage) {
+  const best = game.records && recordOf(game.id, stage.id);
+  return best ? `rekord ${String(best).replace('.', ',')}\u00a0${game.records}` : null;
+}
 const zl = (n) => `${String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0')}\u00a0zł`;
 
 /** Inne osoby, które są teraz w pokoju. */
@@ -655,6 +661,7 @@ function careerDialog(game) {
     cards: game.stages.map((stage, i) => ({
       name: i > open ? '?' : stage.name, about: stage.about, hidden: i > open, label: `Zamknięta ${nom}`,
       mark: career.places[i] ? `${career.places[i]}. miejsce` : i === open ? `nowa ${nom}` : '', good: career.places[i] > 0 && career.places[i] <= TOP,
+      record: i <= open && ownRecord(game, stage),
       draw: (canvas) => loadGame(game.id).then(({ client }) => client.drawStage(canvas, i, { hidden: i > open })).catch(console.error),
       run: () => { audio.ui(); app.lastStage = i; beginPlay({ mode: 'solo', game, pick: i, career: true }); },
     })),
@@ -826,7 +833,7 @@ let dialog = null;
 let dialogKey = '';
 function renderDialog() {
   dialog = currentDialog();
-  const key = dialog ? JSON.stringify([dialog.title, dialog.text, dialog.result, dialog.table, !!dialog.input, dialog.cards?.map((c) => [c.name, c.mark, c.dim]), dialog.acts.map((a) => [a[0], !a[1]])]) : '';
+  const key = dialog ? JSON.stringify([dialog.title, dialog.text, dialog.result, dialog.table, !!dialog.input, dialog.cards?.map((c) => [c.name, c.mark, c.dim, c.record]), dialog.acts.map((a) => [a[0], !a[1]])]) : '';
   const box = $('#overlay');
   if (key === dialogKey) return;
   const sameTitle = dialog && box.dataset.title === (dialog.id ?? dialog.title);
@@ -854,8 +861,8 @@ function renderDialog() {
     const canvas = h('canvas', { width, height, 'aria-hidden': 'true' });
     c.draw(canvas);
     const pick = (e) => e.currentTarget.focus({ preventScroll: true });
-    return h('button', { class: 'card', type: 'button', 'data-row': 'cards', disabled: c.hidden, 'aria-label': c.hidden ? c.label ?? 'Zakryty rywal' : [c.name, c.mark].filter(Boolean).join(', '), onclick: tap(c.name, c.run), onfocus: () => { about.textContent = c.about; }, onmouseenter: pick },
-      canvas, h('span', { class: 'who' }, c.name), (c.mark || !dialog.grid) && h('span', { class: `mark${c.good === false ? ' plain' : ''}` }, c.mark));
+    return h('button', { class: 'card', type: 'button', 'data-row': 'cards', disabled: c.hidden, 'aria-label': c.hidden ? c.label ?? 'Zakryty rywal' : [c.name, c.mark, c.record].filter(Boolean).join(', '), onclick: tap(c.name, c.run), onfocus: () => { about.textContent = c.about; }, onmouseenter: pick },
+      canvas, h('span', { class: 'who' }, c.name), (c.mark || !dialog.grid) && h('span', { class: `mark${c.good === false ? ' plain' : ''}` }, c.mark), c.record && h('span', { class: 'record' }, c.record));
   });
   const field = dialog.input && h('input', { id: 'field', value: dialog.input.value, maxLength: 14, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done' });
   const card = h('form', { class: `dialog${dialog.cards ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title', onsubmit: (e) => { e.preventDefault(); if (dialog.input) dialog.acts[0][1](); } },

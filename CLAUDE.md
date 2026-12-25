@@ -16,9 +16,9 @@ Zanim wymyślisz albo zaczniesz kolejną grę, przeczytaj tę tabelę. Po każdy
 | Gra | Ocena użytkownika | Data |
 | --- | --- | --- |
 | Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone). Po zagraniu w sześć pozostałych: „zdecydowanie najlepsza”. Po meczach po sieci 25.12.2026: nie podobał się słup za graczem, „koniec ekranu to koniec boiska” (poprawione). Ścięcie i kiwka oraz rywale w trybie solo czekają na ocenę | 24-25.12.2026 |
-| Skoki | Pierwsza wersja (zające skaczące naraz): „kiepskie, bardziej coś typu Deluxe Ski Jump 2”, a skakanie naraz „nie wiem, czy jest najlepszym pomysłem”. Zrobione od nowa: po kolei, wiatr, telemark, noty sędziów, osiem skoczni, kariera. Nowa wersja czeka na ocenę | 25.12.2026 |
+| Skoki | Pierwsza wersja (zające skaczące naraz): „kiepskie, bardziej coś typu Deluxe Ski Jump 2”, a skakanie naraz „nie wiem, czy jest najlepszym pomysłem”. Zrobione od nowa: po kolei, wiatr, telemark, noty sędziów, osiem skoczni, kariera. Po graniu: „znacznie lepsze niż były” | 25.12.2026 |
 | Elfie figle i Trójbój | „Głosy z sali: nowożytny trójbój - siatkówka, skoki narciarskie i elfie figle”; ma nie zależeć od refleksu, żeby nie dokuczały skoki pingu. Czekają na ocenę | |
-| Autokros | Zamówiony przez użytkownika 25.12.2026: „odwzorowujemy gierkę, której się nie da nigdzie kupić i pobrać - Autocross Racing”, core jak w oryginale (KJM, 2007), klimat może być świąteczny. Po graniu: szarpało, gdy na okrążeniu pojawiał się napis (poprawione), a wyścigi „za proste” (rywale przyspieszeni, do wyboru trzy tempa). Poprawki czekają na ocenę | 25.12.2026 |
+| Autokros | Zamówiony przez użytkownika 25.12.2026: „odwzorowujemy gierkę, której się nie da nigdzie kupić i pobrać - Autocross Racing”, core jak w oryginale (KJM, 2007), klimat może być świąteczny. Po graniu: szarpało, gdy na okrążeniu pojawiał się napis (poprawione), a wyścigi „za proste” (rywale przyspieszeni, do wyboru trzy tempa). Po poprawkach, na średnim tempie: „też spoko się wydaje”. Najwyższego tempa jeszcze nie próbował | 25.12.2026 |
 | Łap karpia | Śmieszny, ale na raz | 24.12.2026 |
 | Łyżwy | „Kojarzę ten typ gierki z pracy, ale jakoś nie mój klimat” | 25.12.2026 |
 | Bombki, Kraksa, Śnieżna bitwa, Kulig | Nie przypadły do gustu: „za dużo zasad, wolę prostotę jak w siatkówce” | 24.12.2026 |
@@ -96,6 +96,7 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 - `paces`: trzy nazwy tempa rywali od najłatwiejszego. W oknie kariery pojawia się przycisk, a `create` dostaje `pace` 0-2 (domyślnie 1)
 - `place`: `{ nom, acc, gen, ask }`, gdy trasa nazywa się inaczej, np. skocznia
 - `points: true`: `score` to noty, może mieć ułamek i HUB pokazuje go po przecinku, a okno z wynikiem czeka dłużej, żeby dało się je przeczytać
+- `records`: jednostka, np. `"m"`. Karty w karierze pokazują wtedy własny rekord gracza na każdej trasie. Zapisuje go gra przez `beatRecord` z `core/records.js` (więcej znaczy lepiej), osobno w każdej przeglądarce, bo użytkownik chce, żeby każdy widział swój. Skoki przy wspólnej klawiaturze się nie liczą
 - `span`: różnica punktów, przy której przegrany w Trójboju nie dostaje nic. Potrzebna, gdy wyniki z natury są blisko siebie
 
 **`poster.jpg`**: karta gry w menu. Robi ją `npm run poster -- <id>` ze zbliżeniem na postacie; pasek nazwy zasłania dolną ćwiartkę, więc akcja ma być wyżej.

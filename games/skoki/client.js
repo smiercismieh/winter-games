@@ -1,6 +1,7 @@
 // Skoki: kamera, skoczek, dźwięk i tablica z notami. Krajobraz maluje scene.js, skoczka jumper.js.
 import { Look } from '/core/cinema.js';
 import { NearSnow, Particles, Snowfall, bigText, rgb, ribbon, rounded } from '/core/fx.js';
+import { beatRecord, recordOf } from '/core/records.js';
 import { PLAYER_COLORS } from '/shared/constants.js';
 import { M } from './hill.js';
 import { Jumper, LIGHT, SHADE, drawJumper, ski } from './jumper.js';
@@ -53,7 +54,7 @@ export function createView({ audio, calm }) {
   let champion = null;
   let victory = 0;
   let learned = memory.get('learned', 0);
-  let record = null;
+  let record = null; // własny rekord na tej skoczni, w metrach
   let beaten = null;
   let before = null; // miejsce w konkursie przed tym skokiem
   let field = null; // rywale z kariery
@@ -65,7 +66,7 @@ export function createView({ audio, calm }) {
     Object.assign(look, new Look({ horizon: 440, threshold: 1, glint: 1, contrast: 1.06, vignette: 0.32, ...theme.film, sun: [...theme.film.sun], beam: [...(theme.film.beam ?? [0, 0, 0, 1])] }));
     snow = new Snowfall(theme.flakes, '#fbfaff');
     if (cam) snow.resize(cam);
-    record = memory.get('records', {})[scenery.hill.id] ?? null;
+    record = recordOf('skoki', scenery.hill.id);
     field = null;
     painted = 0;
   }
@@ -233,7 +234,7 @@ export function createView({ audio, calm }) {
     if (p.m === SIT && painted < 18) scenery.warm(ctx, painted++);
     scenery.drawBehind(ctx, view, time, joy);
     scenery.drawHill(ctx, view, {
-      lead: lead && lead <= hill.hs * 1.2 && lead >= hill.k * 0.4 ? lead : null, record: record?.d,
+      lead: lead && lead <= hill.hs * 1.2 && lead >= hill.k * 0.4 ? lead : null, record: own(frame, who) ? record : null,
       flags: frame.hub ? [] : s.jumps.flatMap((list, i) => (i !== who && list.length && !list.at(-1)[2] ? [[list.at(-1)[0], PLAYER_COLORS[i]]] : [])),
     });
     if (view.left < 0) drawSock(ctx, -9 * M, hill.ground(-9 * M) - 6, s.wind, time);
@@ -262,18 +263,19 @@ export function createView({ audio, calm }) {
     frame.still((c) => { if (showing) drawBoard(c, s, who, frame); else drawPanel(c, s, who, frame); drawFans(c, frame); drawDip(c); });
   }
 
-  /** Rekord skoczni pamięta ta przeglądarka. Bije go tylko ktoś, kto przy niej siedzi. */
+  /** Własny skok, czyli taki, przy którym liczy się własny rekord. Przy wspólnej klawiaturze nie wiadomo, kto skacze, więc rekordów nie ma. */
+  const own = (frame, who) => !frame.hub && frame.slot === who;
+
+  /** Po skoku: nowy rekord i nauka. */
   function remember(s, frame) {
     const { k, d, f } = s.last;
-    const mine = frame.slot === k || frame.slot === null;
     if (beaten !== null) return;
     beaten = false;
-    if (!mine) return;
-    if (!f && learned < TEACH) memory.set('learned', ++learned);
-    if (f || d <= (record?.d ?? 0)) return;
-    beaten = !!record; // pierwszy skok na skoczni to jeszcze nie rekord
-    record = { d, name: frame.names[k] ?? '' };
-    memory.set('records', { ...memory.get('records', {}), [scenery.hill.id]: record });
+    if (f || !mine(frame, k)) return;
+    if (learned < TEACH) memory.set('learned', ++learned);
+    if (!own(frame, k) || !beatRecord('skoki', scenery.hill.id, d)) return;
+    beaten = record !== null; // przy pierwszym skoku na skoczni nie ma czego bić
+    record = d;
   }
 
   /** Ile trzeba skoczyć, żeby prowadzić. W karierze liczy się najlepszy rywal po tej samej liczbie serii. */
@@ -520,7 +522,7 @@ export function createView({ audio, calm }) {
   /** Prawy górny róg, bo tam jest tylko niebo: kto skacze, ile trzeba skoczyć i jaki jest wiatr. */
   function drawPanel(c, s, who, frame) {
     const p = s.players[who];
-    const own = mine(frame, who);
+    const near = mine(frame, who);
     const waiting = s.phase === 'bar';
     const shared = frame.slot === null;
     const w = 336;
@@ -530,7 +532,7 @@ export function createView({ audio, calm }) {
     c.textBaseline = 'middle';
     const lines = [];
     if (lead) lines.push([lead > scenery.hill.hs * 1.15 ? 'na prowadzenie za daleko' : `${num(lead)} m daje prowadzenie`, GREEN]);
-    if (record && waiting) lines.push([`rekord skoczni ${num(record.d)} m`, '#ffc53a']);
+    if (record && waiting && own(frame, who)) lines.push([`twój rekord ${num(record)} m`, '#ffc53a']);
     rounded(c, x, y, w, 118 + (waiting ? lines.length : lead ? 1 : 0) * 30, 20);
     c.fillStyle = PANEL;
     c.fill();
@@ -540,7 +542,7 @@ export function createView({ audio, calm }) {
     c.fillStyle = '#fff';
     c.textAlign = 'left';
     c.font = font(26, 900);
-    c.fillText(own && !shared ? 'Twój skok' : `Skacze ${frame.names[who] ?? ''}`, x + 30, y + 31, w - 130);
+    c.fillText(near && !shared ? 'Twój skok' : `Skacze ${frame.names[who] ?? ''}`, x + 30, y + 31, w - 130);
     c.textAlign = 'right';
     c.font = font(19, 700);
     c.fillStyle = '#b9c4ee';
@@ -555,10 +557,10 @@ export function createView({ audio, calm }) {
     const left = s.timer / PATIENCE;
     const cx = WORLD.w / 2 + 40;
     if (since < 1.7 && (s.score.length > 1 || s.round === 1)) {
-      const text = own && !shared ? 'Twoja kolej!' : `Teraz ${frame.names[who] ?? ''}`;
+      const text = near && !shared ? 'Twoja kolej!' : `Teraz ${frame.names[who] ?? ''}`;
       if (s.score.length > 1) bigText(c, text, cx, 250, { size: 62, color: PLAYER_COLORS[who], light: LIGHT[who], age: since - 0.15, life: 1.55, room: 800 });
     }
-    if (!own) return;
+    if (!near) return;
     const good = s.wind >= 0.4;
     const text = touch ? 'Dotknij strzałki w górę, żeby ruszyć' : 'Ruszasz strzałką w górę albo W';
     const [bx, by] = [cx - 210, WORLD.h - 146]; // niżej leżą podpowiedzi klawiszy
@@ -666,7 +668,7 @@ export function createView({ audio, calm }) {
       c.fillText(`${num(style(j))} za styl ${way < 0 ? '−' : '+'} ${num(Math.abs(way))} za odległość =`, x + wide - 42 - shift, top + 107, 340);
     }
     c.restore();
-    if (beaten && noted > 1.4) bigText(c, 'Rekord skoczni!', cx, top + 176, { size: 44, color: '#e08a12', light: '#ffe9a6', age: noted - 1.4, room: 600 });
+    if (beaten && noted > 1.4) bigText(c, 'Twój rekord!', cx, top + 176, { size: 44, color: '#e08a12', light: '#ffe9a6', age: noted - 1.4, room: 600 });
     drawTable(c, s, who, frame, top + (beaten ? 214 : 156));
   }
 
