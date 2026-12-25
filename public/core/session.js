@@ -7,10 +7,10 @@ const REDUNDANCY = 12; // tyle ostatnich ticków wejścia niesie każdy pakiet
 
 /** Wspólna część: krok symulacji, interpolacja między tickami, wygładzanie poprawek. */
 class Session {
-  constructor(sim, seed, onEvent, players) {
+  constructor(sim, seed, onEvent, players, setup) {
     this.sim = sim;
     this.onEvent = onEvent;
-    this.match = new Match(sim, seed, players);
+    this.match = new Match(sim, seed, players, setup);
     this.acc = 0;
     this.prev = this.positions();
     this.offset = this.prev.map(() => ({ x: 0, y: 0 }));
@@ -49,8 +49,8 @@ class Session {
 /** Gra na jednym urządzeniu: ludzie przy jednej klawiaturze, boty albo pokaz w menu. */
 export class LocalSession extends Session {
   /** drivers: dla każdego gracza funkcja (state) => bity */
-  constructor({ sim, seed, onEvent, drivers }) {
-    super(sim, seed, onEvent, drivers.length);
+  constructor({ sim, seed, onEvent, drivers, setup }) {
+    super(sim, seed, onEvent, drivers.length, setup);
     this.drivers = drivers;
   }
 
@@ -80,8 +80,8 @@ export class LocalSession extends Session {
  * Kanał może gubić pakiety i mieszać ich kolejność, dlatego każda wiadomość jest samowystarczalna.
  */
 export class NetSession extends Session {
-  constructor({ sim, slot, players, n, send, onEvent }) {
-    super(sim, 1, onEvent, players);
+  constructor({ sim, slot, players, n, send, onEvent, setup }) {
+    super(sim, 1, onEvent, players, setup);
     this.slot = slot;
     this.n = n; // numer meczu, odsiewa spóźnione pakiety z poprzedniego
     this.send = send;

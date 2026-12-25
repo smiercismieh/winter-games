@@ -2,6 +2,7 @@
   "title": "Łyżwy",
   "description": "Jedziesz bez przerwy i zostawiasz ślad na lodzie. Kto wjedzie w ślad albo w zaspę, odpada.",
   "order": 1.5,
+  "group": "arcade",
   "accent": "#2f6d8f",
   "players": { "min": 2, "max": 4 },
   "keys": [

@@ -2,6 +2,7 @@
   "title": "Kraksa",
   "description": "Zepchnij pozostałe pingwiny z kry. Przytrzymaj przycisk, żeby nabrać rozpędu, i puść. Ryby dodają wagi, a kra pęka i maleje.",
   "order": 3,
+  "group": "arcade",
   "accent": "#1c6fa8",
   "players": { "min": 2, "max": 4 },
   "keys": [

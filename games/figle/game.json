@@ -1,0 +1,13 @@
+{
+  "title": "Elfie figle",
+  "description": "Wszystkie elfy wyglądają tak samo. Wypatrz rywala i naciągnij mu czapkę na oczy, zanim on zrobi to Tobie. Kto się pomyli, przegrywa rundę.",
+  "order": 1.3,
+  "accent": "#2f7a4d",
+  "players": { "min": 2, "max": 4 },
+  "keys": [
+    { "buttons": ["left", "right", "up", "down"], "label": "spacer" },
+    { "buttons": ["a"], "label": "figiel najbliższemu elfowi" }
+  ],
+  "touch": { "pad": ["left", "up", "down", "right"], "buttons": ["a"] },
+  "poster": { "seed": 5, "at": 8, "w": 470, "x": 720, "y": 505 }
+}

@@ -2,6 +2,7 @@
   "title": "Bombki",
   "description": "Zostaw bombkę i uciekaj, zanim pęknie. Rozbijaj prezenty, zbieraj ulepszenia i zostań ostatnim piernikiem na planszy. We dwoje gracie do trzech wygranych rund, w większej grupie do dwóch.",
   "order": 2,
+  "group": "arcade",
   "accent": "#b3401f",
   "players": { "min": 2, "max": 4 },
   "keys": [

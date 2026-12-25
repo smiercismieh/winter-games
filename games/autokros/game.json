@@ -1,0 +1,40 @@
+{
+  "title": "Autokros",
+  "description": "Przebij się przez stawkę dwudziestu aut i dojedź pierwszy. Trzy okrążenia, poślizgi, nitro i boczne drogi na skróty.",
+  "order": 1.4,
+  "accent": "#a8481c",
+  "players": { "min": 2, "max": 4 },
+  "field": 20,
+  "keys": [
+    { "buttons": ["up", "down"], "label": "gaz i hamulec" },
+    { "buttons": ["left", "right"], "label": "skręt" },
+    { "buttons": ["a"], "label": "nitro" }
+  ],
+  "touch": { "pad": ["left", "right", "up", "down"], "buttons": ["a"] },
+  "stages": [
+    { "id": "rynek", "name": "Rynek", "about": "Dookoła choinki i straganów. Szeroko i na rozgrzewkę." },
+    { "id": "obwodnica", "name": "Obwodnica", "about": "Najszybsza ze wszystkich. Długie proste i jeden zdradliwy nawrót." },
+    { "id": "magura", "name": "Magura", "about": "Serpentyny po ubitym śniegu. Hamuj wcześniej, niż myślisz." },
+    { "id": "zalew", "name": "Zalew", "about": "Pół trasy po zamarzniętym jeziorze. Skręcaj z wyprzedzeniem." },
+    { "id": "tartak", "name": "Tartak", "about": "Błoto, kłody i mgła. Boczna droga oszczędza tu najwięcej." },
+    { "id": "wyrab", "name": "Wyrąb", "about": "Trasa krzyżuje się sama ze sobą. Patrz w lewo i w prawo." },
+    { "id": "kopalnia", "name": "Kopalnia ropy", "about": "Noc, lampy naftowe i cztery plamy ropy. Omijaj wszystko, co się błyszczy." },
+    { "id": "karawana", "name": "Karawana", "about": "Piach, wydmy i wielbłądy, które mają pierwszeństwo." },
+    { "id": "oaza", "name": "Oaza", "about": "Z piasku na asfalt i z powrotem, o zachodzie słońca." },
+    { "id": "betlejem", "name": "Betlejem", "about": "Finał pod gwiazdą. Podium daje tu puchar." }
+  ],
+  "garage": [
+    { "id": "kaszlak", "name": "Kaszlak", "about": "Dwa prezenty na dachu, silnik z tyłu i wielkie serce.", "price": 0 },
+    { "id": "trampek", "name": "Trampek", "about": "Lekki, z białym dachem. Trochę żwawszy.", "price": 600 },
+    { "id": "kredens", "name": "Kredens", "about": "Solidny jak szafa po babci. Z wieńcem na masce.", "price": 1000 },
+    { "id": "pikap", "name": "Choinkowóz", "about": "Choinka na pace, moc pod maską.", "price": 1500 },
+    { "id": "borsuk", "name": "Borsuk", "about": "Pasiasty i zadziorny, dobrze trzyma się drogi.", "price": 2100 },
+    { "id": "kanciak", "name": "Kanciak", "about": "Same kąty proste, a jedzie jak po sznurku.", "price": 2800 },
+    { "id": "zadziora", "name": "Zadziora", "about": "Rajdówka ze skrzydłem. Tym ścigacie się z ludźmi.", "price": 3600 },
+    { "id": "strzala", "name": "Strzała", "about": "Długa, niska i niecierpliwa.", "price": 4500 },
+    { "id": "wicher", "name": "Wicher", "about": "Silnik na wierzchu. Nitro prawie niepotrzebne.", "price": 5500 },
+    { "id": "rudolf", "name": "Rudolf GT", "about": "Czerwony nos i poroże. Szybszego nie ma.", "price": 6800 }
+  ],
+  "champion": "Puchar Gorlic jest twój, a Rudolf z zazdrości poczerwieniał jeszcze bardziej.",
+  "poster": { "seed": 5, "at": 2.8, "stage": 0, "w": 900, "x": 760, "y": 525 }
+}

@@ -1,8 +1,9 @@
-// Turniej w prawdziwej przeglądarce: node tools/e2e.js turniej
+// Turniej albo trójbój w prawdziwej przeglądarce: node tools/e2e.js turniej (trojboj)
 // Najpierw cały krótki turniej solo z klawiatury, potem we dwoje po sieci. Mecze są przyspieszone, ostatni punkt gra się naprawdę.
 import assert from 'node:assert/strict';
 
-export async function cupScenario({ server, open, shot, status, focused, log }) {
+export async function cupScenario({ server, open, shot, status, focused, log, trio = false }) {
+  const what = trio ? 'trójbój' : 'turniej';
   const dialogTitle = (page) => page.evaluate(() => document.querySelector('#dlg-title')?.textContent ?? '');
   const waitTitle = (page, text) => page.waitForFunction((x) => document.querySelector('#dlg-title')?.textContent.includes(x), text, { timeout: 60000 });
   const cupOf = (page) => page.evaluate(() => { const { play, lobby } = window.__app; return play.mode === 'net' ? lobby.match.cup : play.cup; });
@@ -13,10 +14,12 @@ export async function cupScenario({ server, open, shot, status, focused, log }) 
   await a.waitForTimeout(1500);
   await shot(a, '01-menu');
   await a.keyboard.press('Enter');
-  await waitTitle(a, 'Turniej');
-  await a.waitForTimeout(350);
-  await shot(a, '02-dlugosc');
-  await a.keyboard.press('Enter');
+  if (!trio) {
+    await waitTitle(a, 'Turniej');
+    await a.waitForTimeout(350);
+    await shot(a, '02-dlugosc');
+    await a.keyboard.press('Enter');
+  }
   await waitTitle(a, 'Zagraj solo');
   await a.keyboard.press('Enter');
   await waitTitle(a, 'Na początek');
@@ -26,6 +29,7 @@ export async function cupScenario({ server, open, shot, status, focused, log }) 
   await a.keyboard.press('Enter');
   const plan = (await cupOf(a)).games;
   assert.equal(plan.length, 3);
+  if (trio) assert.deepEqual(plan, ['siatkogluty', 'skoki', 'figle']);
   for (let at = 0; at < 3; at++) {
     await status(a, 'playing');
     const cup = await cupOf(a);
@@ -54,22 +58,25 @@ export async function cupScenario({ server, open, shot, status, focused, log }) 
   await a.waitForTimeout(600);
   await shot(a, '06-puchar');
   const done = await cupOf(a);
-  assert.ok(Math.max(...done.gain) === 8 && Math.max(...done.points) >= 8, 'finał za podwójne punkty');
+  if (trio) assert.ok(Math.max(...done.gain) === 100 && Math.max(...done.points) <= 300, 'sto punktów za wygraną konkurencję');
+  else assert.ok(Math.max(...done.gain) === 8 && Math.max(...done.points) >= 8, 'finał za podwójne punkty');
   await a.keyboard.press('Enter');
   await waitTitle(a, 'Na początek');
-  assert.deepEqual((await cupOf(a)).points, [0, 0, 0, 0]);
+  assert.deepEqual((await cupOf(a)).points, trio ? [0, 0] : [0, 0, 0, 0]);
   await a.keyboard.press('ArrowDown');
   await a.keyboard.press('Enter');
   await a.waitForSelector('#hub:not([hidden])');
-  log('krótki turniej solo z klawiatury, podium i kolejny turniej');
+  log(`krótki ${what} solo z klawiatury, podium i kolejny ${what}`);
 
   // ---------- we dwoje po sieci ----------
   const b = await open('Brat', { viewport: { width: 1440, height: 900 } });
   await a.waitForFunction(() => window.__app.lobby.players.filter((p) => p?.online).length === 2);
   await a.evaluate(() => document.querySelector('#actions .btn').focus());
-  for (const title of ['Turniej', 'Dobrać boty']) { await a.keyboard.press('Enter'); await waitTitle(a, title); }
-  await a.waitForTimeout(300);
-  await shot(a, '07-boty');
+  if (!trio) {
+    for (const title of ['Turniej', 'Dobrać boty']) { await a.keyboard.press('Enter'); await waitTitle(a, title); }
+    await a.waitForTimeout(300);
+    await shot(a, '07-boty');
+  }
   await a.keyboard.press('Enter');
   await waitTitle(b, 'chce zagrać');
   await b.waitForTimeout(300);
@@ -118,7 +125,7 @@ export async function cupScenario({ server, open, shot, status, focused, log }) 
   const cups = await a.evaluate(() => window.__app.lobby.players.reduce((n, p) => n + (p?.cups ?? 0), 0));
   assert.equal(cups, 1, 'puchar zapisany raz');
   assert.equal(await dialogTitle(a), await dialogTitle(b));
-  log('turniej we dwoje po sieci, jeden puchar');
+  log(`${what} we dwoje po sieci, jeden puchar`);
 
   await b.context().close();
   await waitTitle(a, 'utracone połączenie');
@@ -128,19 +135,19 @@ export async function cupScenario({ server, open, shot, status, focused, log }) 
   await a.waitForTimeout(1200);
   await shot(a, '14-menu-po-turnieju');
   assert.match(await a.evaluate(() => document.querySelector('#room').textContent), /puchary: 1|wygrane/);
-  log('wyjście drugiej osoby po turnieju');
+  log('wyjście drugiej osoby po ostatniej grze');
 
   // ---------- telefon ----------
   const c = await open('Telefon', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   await c.waitForTimeout(800);
   await shot(c, '15-telefon-menu');
   await c.getByRole('button', { name: /solo/ }).tap();
-  await c.getByRole('button', { name: /Długi/ }).tap();
+  if (!trio) await c.getByRole('button', { name: /Długi/ }).tap();
   await c.getByRole('button', { name: /Łatw/ }).tap();
   await waitTitle(c, 'Na początek');
   await c.waitForTimeout(400);
   await shot(c, '16-telefon-zasady');
   await c.getByRole('button', { name: /Gramy/ }).tap();
   await status(c, 'playing');
-  log('turniej na telefonie');
+  log(`${what} na telefonie`);
 }

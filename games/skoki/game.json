@@ -1,0 +1,13 @@
+{
+  "title": "Skoki",
+  "description": "Wybij się na progu, trzymaj równowagę w locie i wyląduj jak najdalej. Punkt za każdego, kogo przeskoczysz.",
+  "order": 1.2,
+  "accent": "#b0452f",
+  "players": { "min": 2, "max": 4 },
+  "keys": [
+    { "buttons": ["up"], "label": "wybicie, a nad śniegiem lądowanie" },
+    { "buttons": ["left", "right"], "label": "pochylenie w locie" }
+  ],
+  "touch": { "pad": ["left", "right"], "buttons": ["up"] },
+  "poster": { "seed": 3, "at": 9.2, "w": 520, "x": 500, "y": 388 }
+}

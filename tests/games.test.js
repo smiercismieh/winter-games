@@ -9,6 +9,8 @@ import { BTN, MAX_SEATS, TICK_RATE, playersOf } from '../shared/constants.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const rng = (seed) => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+/** Tyle znaków stanu idzie po sieci. */
+const sent = (sim, s) => JSON.stringify(sim.pack ? sim.pack(s) : s).length;
 const finite = (x) => (typeof x === 'number' ? Number.isFinite(x) : x === null || typeof x !== 'object' || Object.values(x).every(finite));
 const range = (n) => Array.from({ length: n }, (_, i) => i);
 
@@ -67,7 +69,7 @@ for (const game of discoverGames(ROOT)) {
         for (let i = 0; i < 20000; i++) {
           if (i % 9 === 0) input = input.map(() => (rand() * 64) | 0);
           sim.step(s, input);
-          if (i % 50 === 0) biggest = Math.max(biggest, JSON.stringify(s).length);
+          if (i % 50 === 0) biggest = Math.max(biggest, sent(sim, s));
         }
         assert.ok(finite(s), 'w stanie pojawiło się NaN albo Infinity');
       }
@@ -121,6 +123,42 @@ for (const game of discoverGames(ROOT)) {
     }
   });
 
+  if (sim.pack) {
+    test(`${game.id}: spakowany stan wraca bez żadnej różnicy`, () => {
+      const rand = rng(7);
+      let s = sim.create(11, max);
+      for (let i = 0; i < 9000; i++) {
+        const packed = clone(sim.pack(s));
+        assert.deepEqual([packed.score, packed.winner], [s.score, s.winner], 'wynik zostaje na wierzchu');
+        const back = sim.unpack(packed);
+        assert.deepEqual(back, s);
+        if (i % 3 === 0) s = back; // dalej liczy odtworzony stan, tak jak w przeglądarce
+        sim.step(s, range(max).map(() => (rand() * 64) | 0));
+      }
+    });
+  }
+
+  if (game.stages) {
+    test(`${game.id}: każda trasa i każde auto działają`, () => {
+      for (const list of [game.stages, game.garage]) {
+        assert.equal(new Set(list.map((x) => x.id)).size, list.length);
+        for (const x of list) assert.ok(x.name && x.about, `${x.id}: nazwa i opis`);
+      }
+      assert.ok(game.champion && game.field >= max);
+      assert.equal(game.garage[0].price, 0);
+      assert.ok(game.garage.every((c, i) => !i || c.price > game.garage[i - 1].price));
+      for (const [m] of game.stages.entries()) {
+        const s = sim.create(5, 1, { stage: m, car: Math.min(m, game.garage.length - 1) });
+        const memory = createBotMemory(3, 1);
+        for (let t = 0; s.winner === null; t++) {
+          assert.ok(t < TICK_RATE * 60 * 7, `${game.stages[m].name}: wyścig bez końca`);
+          sim.step(s, [bot(s, 0, memory)]);
+        }
+        assert.ok(s.score[0] >= 0 && s.score[0] < game.field);
+      }
+    });
+  }
+
   if (game.rivals) {
     test(`${game.id}: rywale są opisani, a każdy następny jest mocniejszy`, (t) => {
       const ids = game.rivals.map((r) => r.id);
@@ -150,3 +188,21 @@ for (const game of discoverGames(ROOT)) {
     assert.deepEqual(clone([s.score, s.winner]), before);
   });
 }
+
+test('figle: przytrzymany klawisz po celnym figlu nie zaczepia od razu następnego elfa', async () => {
+  const sim = await import('../games/figle/sim.js');
+  const s = sim.create(3, 3);
+  while (s.phase !== 'play') sim.step(s, [0, 0, 0]);
+  // Gracz 0 ma obok siebie rywala, a zaraz za nim zwykłego elfa; trzeci gracz stoi daleko
+  Object.assign(s.players[0], { x: 300, y: 500 });
+  Object.assign(s.players[1], { x: 330, y: 500 });
+  Object.assign(s.players[2], { x: 1200, y: 700 });
+  for (const e of s.crowd) Object.assign(e, { x: 800, y: 400, d: 0, t: 200 });
+  Object.assign(s.crowd[0], { x: 345, y: 500 });
+  const seen = [];
+  for (let i = 0; i < 30; i++) seen.push(...sim.step(s, [BTN.a, 0, 0]).filter((e) => e.type === 'prank'));
+  assert.deepEqual(seen.map((e) => [e.k, e.v]), [[0, 1]]);
+  assert.deepEqual([s.players.map((p) => p.o), s.score], [[0, 1, 0], [1, 0, 1]]);
+  for (let i = 0; i < 40; i++) seen.push(...sim.step(s, [BTN.a, 0, 0]).filter((e) => e.type === 'prank'));
+  assert.equal(seen.length, 2, 'potem można już figlować dalej');
+});

@@ -1,4 +1,6 @@
 /** Dźwięki syntetyzowane w locie: zero plików, zero pobierania. */
+const MUTE = 0.0005; // cichszego dźwięku i tak nie słychać, a WebAudio nie przyjmuje zera
+
 export class GameAudio {
   constructor(muted) {
     this.muted = muted;
@@ -33,7 +35,7 @@ export class GameAudio {
 
   /** Ton z opcjonalnym zjazdem częstotliwości. pan: -1 lewo, 1 prawo. */
   tone({ freq, to = freq, dur = 0.15, type = 'sine', gain = 0.3, delay = 0, attack = 0.004, pan = 0 }) {
-    if (!this.ready) return;
+    if (!this.ready || gain < MUTE) return;
     const t = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     osc.type = type;
@@ -45,7 +47,7 @@ export class GameAudio {
   }
 
   noise({ dur = 0.1, freq = 1200, q = 0.8, gain = 0.2, type = 'bandpass', delay = 0, attack = 0.002, pan = 0 }) {
-    if (!this.ready) return;
+    if (!this.ready || gain < MUTE) return;
     const t = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
@@ -74,6 +76,38 @@ export class GameAudio {
     return g;
   }
 
+  /**
+   * Dźwięk ciągły, np. silnik. Wołany co klatkę z aktualnymi wartościami; gdy przestanie być wołany, sam cichnie i znika.
+   * noise: szum zamiast tonu (piszczące opony), cut: najwyższa słyszalna częstotliwość.
+   */
+  hum(key, { freq = 90, gain = 0.1, cut = 700, type = 'sawtooth', noise = false }) {
+    if (!this.ready) return;
+    this.hums ??= new Map();
+    const t = this.ctx.currentTime;
+    let h = this.hums.get(key);
+    if (!h) {
+      if (gain < 0.002) return;
+      const filter = this.ctx.createBiquadFilter();
+      const out = this.ctx.createGain();
+      out.gain.value = 0;
+      filter.type = noise ? 'bandpass' : 'lowpass';
+      const sources = noise ? [this.ctx.createBufferSource()] : [this.ctx.createOscillator(), this.ctx.createOscillator()];
+      if (noise) Object.assign(sources[0], { buffer: this.noiseBuffer, loop: true });
+      else { sources[0].type = type; sources[1].type = 'triangle'; }
+      for (const s of sources) { s.connect(filter); s.start(); }
+      filter.connect(out).connect(this.out);
+      h = { filter, out, sources };
+      this.hums.set(key, h);
+    }
+    if (!noise) h.sources.forEach((s, i) => s.frequency.setTargetAtTime(freq * (i ? 0.5 : 1), t, 0.03));
+    h.filter.frequency.setTargetAtTime(cut, t, 0.04);
+    h.out.gain.cancelScheduledValues(t);
+    h.out.gain.setTargetAtTime(gain, t, 0.04);
+    h.out.gain.setTargetAtTime(0, t + 0.2, 0.08);
+    clearTimeout(h.timer);
+    h.timer = setTimeout(() => { for (const s of h.sources) s.stop(); this.hums.delete(key); }, 900);
+  }
+
   /** Dzwonek: podstawowy instrument na święta. */
   bell(freq, delay = 0, gain = 0.16, dur = 0.7) {
     for (const [mul, vol] of [[1, 1], [2.76, 0.35], [5.4, 0.12]]) this.tone({ freq: freq * mul, dur: dur / Math.sqrt(mul), gain: gain * vol, delay });
@@ -84,4 +118,4 @@ export class GameAudio {
 }
 
 /** Cisza o tym samym interfejsie, np. dla pokazu w menu. */
-export const silentAudio = { tone() {}, noise() {}, bell() {}, ui() {}, tick() {} };
+export const silentAudio = { tone() {}, noise() {}, bell() {}, hum() {}, ui() {}, tick() {} };

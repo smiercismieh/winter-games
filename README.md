@@ -16,9 +16,15 @@ Gra otworzy się w przeglądarce. Kolejne osoby wpisują adres widoczny w menu (
 
 ## Gry
 
+W menu stoją cztery główne tytuły i Trójbój. Starsze gierki i Turniej są za kaflem **Arcade** (`Enter` otwiera, `Esc` wraca).
+
 | Gra | Osoby | O co chodzi |
 | --- | --- | --- |
 | **Siatkogluty** | 2 | Siatkówka dla dwóch glutów. Trzy odbicia, gra do 11 z przewagą dwóch. W wyskoku lot na piłkę to ścięcie, a cofanie się to kiwka tuż za siatkę. W trybie solo czeka sześciu rywali, każdy gra inaczej, a kolejny odsłania się po wygranej. |
+| **Skoki** | 2-4 | Zające skaczą na nartach wszystkie naraz, przy tym samym wietrze. Wybicie na progu, równowaga w locie, lądowanie. Punkt za każdego, kogo się przeskoczy; we dwoje gra się do siedmiu. |
+| **Elfie figle** | 2-4 | Warsztat pełen takich samych elfów, a wśród nich gracze. Trzeba wypatrzyć rywala po zachowaniu i naciągnąć mu czapkę na oczy. Kto się pomyli, przegrywa rundę. We dwoje gra się do czterech punktów. |
+| **Autokros** | 2-4 | Wyścig dwudziestu aut widziany z góry, w duchu klasyka z 2007 roku. Trzy okrążenia po asfalcie, śniegu, lodzie, błocie i piachu; poślizgi, nitro, plamy ropy, boczne drogi i serwis przy starcie. Wygrywa najlepszy z graczy. Solo to kariera: podium otwiera następną z dziesięciu tras, a nagrody idą na lepsze auta. |
+| **Trójbój** | 2 | Siatkogluty, Skoki i Elfie figle, zawsze w tej kolejności. Zwycięzca konkurencji dostaje 100 punktów, a przegrany tyle, jaki procent jego wyniku uzbierał. Na końcu jest puchar. |
 | **Łyżwy** | 2-4 | Krasnale jeżdżą bez przerwy po leśnym stawie i zostawiają ślady. Kto wjedzie w ślad albo w zaspę, odpada, a ostatni na lodzie bierze rundę. We dwoje gra się do pięciu rund, w większej grupie do czterech. |
 | **Bombki** | 2-4 | Pierniki podkładają bombki, rozbijają prezenty i zbierają ulepszenia. Ostatni na planszy wygrywa rundę. We dwoje gra się do trzech rund, w większej grupie do dwóch. |
 | **Kraksa** | 2-4 | Pingwiny spychają się z kry, która pęka i maleje. Zjedzona ryba dodaje wagi. |
@@ -27,7 +33,9 @@ Gra otworzy się w przeglądarce. Kolejne osoby wpisują adres widoczny w menu (
 | **Łap karpia** | 2-4 | Koty łapią karpia, który wyskoczył z wanny, i niosą go do swojej miski. Skokiem można wytrącić rybę, a babcia wymiata wszystkich miotłą. |
 | **Turniej** | 2-4 | Trzy gry albo wszystkie, jedna po drugiej. Punkty są za miejsca, ostatnia gra liczy się podwójnie, a na końcu jest podium z pucharem. |
 
-W każdą można grać po sieci, solo z botami (łatwe, średnie, trudne) albo we dwoje na jednej klawiaturze. W grach dla 2-4 osób wolne miejsca mogą zająć boty, a gdy ktoś wyjdzie w trakcie, bot gra za niego.
+Gry z półki Arcade to Łyżwy, Bombki, Kraksa, Śnieżna bitwa, Kulig, Łap karpia i Turniej.
+
+W każdą można grać po sieci, solo z botami (w Siatkoglutach z rywalami, w Autokrosie w karierze) albo we dwoje na jednej klawiaturze. W grach dla 2-4 osób wolne miejsca mogą zająć boty, a gdy ktoś wyjdzie w trakcie, bot gra za niego.
 
 ## Sterowanie
 
@@ -36,7 +44,7 @@ W każdą można grać po sieci, solo z botami (łatwe, średnie, trudne) albo w
 | Ruch | strzałki lub W A S D | W A S D | strzałki |
 | Główna akcja | spacja lub Enter | spacja | Enter |
 
-Główna akcja to bombka w Bombkach, marchewka albo kula w Kuligu, skok i rzut karpiem w Łap karpia, a w Kraksie i Śnieżnej bitwie przytrzymanie ładuje ślizg albo rzut. W Śnieżnej bitwie strzałka w górę to skok, a w dół kucanie i lepienie. W Siatkoglutach skacze zarówno strzałka w górę, jak i główna akcja. W Łyżwach wystarczą dwa klawisze: lewo i prawo skręcają krasnala względem kierunku jazdy.
+Główna akcja to figiel w Elfich figlach, bombka w Bombkach, marchewka albo kula w Kuligu, skok i rzut karpiem w Łap karpia, a w Kraksie i Śnieżnej bitwie przytrzymanie ładuje ślizg albo rzut. W Śnieżnej bitwie strzałka w górę to skok, a w dół kucanie i lepienie. W Siatkoglutach skacze zarówno strzałka w górę, jak i główna akcja. W Skokach strzałka w górę to wybicie i lądowanie, a lewo i prawo pochylają zająca w locie. W Autokrosie strzałka w górę to gaz, w dół hamulec i wsteczny, lewo i prawo skręcają, a główna akcja włącza nitro; żeby naprawić auto i dolać nitro, zatrzymaj się na pasie serwisowym przy linii startu. W Łyżwach wystarczą dwa klawisze: lewo i prawo skręcają krasnala względem kierunku jazdy.
 
 W menu: strzałki i Enter. `Esc` lub `P` to pauza, `M` dźwięk, `F` pełny ekran, `I` opóźnienie i płynność.
 

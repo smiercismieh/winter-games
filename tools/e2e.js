@@ -1,4 +1,4 @@
-// Test w prawdziwej przeglądarce: node tools/e2e.js [id-gry | turniej]
+// Test w prawdziwej przeglądarce: node tools/e2e.js [id-gry | turniej | trojboj]
 // Dwa okna, sama klawiatura, pełny mecz po sieci. Zrzuty ekranu trafiają do .e2e/.
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
@@ -16,6 +16,7 @@ const url = `http://localhost:${server.port}`;
 const gameId = process.argv[2] ?? server.games.at(-1).id;
 const many = (server.games.find((g) => g.id === gameId)?.players?.max ?? 2) > 2; // gra dla więcej niż dwóch osób
 const rivals = server.games.find((g) => g.id === gameId)?.rivals; // solo z rywalami zamiast poziomów bota
+const { stages, garage, field } = server.games.find((g) => g.id === gameId) ?? {}; // solo to kariera na kolejnych trasach
 const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
 const errors = [];
 const log = (msg) => console.log(`  ok  ${msg}`);
@@ -102,6 +103,102 @@ async function rivalScenario(page) {
   log('rywale po kolei i zapamiętany postęp');
 }
 
+/** Podium otwiera następną trasę, nagroda kupuje auto, a kariera zostaje po odświeżeniu strony. */
+async function careerScenario(page) {
+  const solo = () => page.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /solo/.test(x.textContent)).focus());
+  const locked = () => page.evaluate(() => [...document.querySelectorAll('.card')].filter((c) => c.disabled).length);
+  await solo();
+  await page.keyboard.press('Enter');
+  assert.match(await focused(page), new RegExp(stages[0].name));
+  assert.equal(await locked(), stages.length - 1);
+  await page.keyboard.press('Enter');
+  await status(page, 'playing');
+  // Bot wygrywa wyścig na sucho, a przeglądarka dogrywa ostatnie sekundy
+  await page.evaluate(async ({ id, field }) => {
+    const { session } = window.__app.play;
+    const { sim } = session;
+    const { bot, createBotMemory } = await import(`/games/${id}/bot.js`);
+    const race = (seed, limit = Infinity) => {
+      const s = sim.create(seed, 1, { stage: 0, car: 0 });
+      const memory = createBotMemory(seed, 2);
+      let t = 0;
+      while (s.winner === null && t < limit) { sim.step(s, [bot(s, 0, memory)]); t++; }
+      return { s, memory, t };
+    };
+    for (let seed = 1; ; seed++) {
+      const { s, t } = race(seed);
+      if (s.score[0] !== field - 1) continue;
+      const last = race(seed, t - 150);
+      session.match.state = last.s;
+      session.drivers[0] = (state) => bot(state, 0, last.memory);
+      return;
+    }
+  }, { id: gameId, field });
+  await page.waitForFunction(() => window.__app.play?.showResult, null, { timeout: 60000 });
+  await page.waitForTimeout(300);
+  await shot(page, '15-kariera-wynik');
+  assert.match(await page.evaluate(() => document.querySelector('#dlg-title').textContent), /^1\. miejsce/);
+  assert.match(await focused(page), new RegExp(stages[1].name));
+  await page.keyboard.press('Enter');
+  await status(page, 'playing');
+  assert.equal(await page.evaluate(() => window.__app.play.session.match.state.m), 1);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#overlay .btn');
+  await page.evaluate(() => [...document.querySelectorAll('#overlay .btn')].at(-1).focus());
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#hub:not([hidden])');
+  await page.reload();
+  await page.waitForFunction(() => window.__app?.attract);
+  await solo();
+  await page.keyboard.press('Enter');
+  assert.match(await focused(page), new RegExp(stages[1].name), 'po odświeżeniu czeka druga trasa');
+  assert.equal(await locked(), stages.length - 2);
+  await page.waitForTimeout(400);
+  await shot(page, '16-kariera');
+  await page.keyboard.press('ArrowDown');
+  assert.match(await focused(page), /Garaż/);
+  await page.keyboard.press('Enter');
+  assert.match(await focused(page), new RegExp(garage[0].name));
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  await shot(page, '17-garaz');
+  assert.match(await focused(page), new RegExp(`${garage[1].name}jedziesz`), 'nagroda za wygraną starcza na drugie auto');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  assert.match(await focused(page), /solo/);
+  log('kariera: podium, następna trasa, garaż i zapamiętany postęp');
+}
+
+/** Kafel Arcade: Enter otwiera półkę, Esc wraca. */
+async function arcadeScenario(page) {
+  const tiles = () => page.evaluate(() => [...document.querySelectorAll('#games .tile')].map((x) => x.textContent));
+  const goTo = (text) => page.evaluate((x) => [...document.querySelectorAll('#games .tile')].find((t) => t.textContent === x).focus(), text);
+  const start = await page.evaluate(() => window.__app.selected.title);
+  if (!(await tiles()).includes('Arcade')) await page.keyboard.press('Escape');
+  const front = await tiles();
+  assert.equal(front.at(-1), 'Arcade');
+  await goTo('Arcade');
+  await page.waitForTimeout(700);
+  await shot(page, '18-arcade');
+  await page.keyboard.press('Enter');
+  const inside = await tiles();
+  assert.deepEqual(inside, [...server.games.filter((g) => g.group === 'arcade').map((g) => g.title), 'Turniej']);
+  assert.equal(await focused(page), inside[0]);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await focused(page), inside[1]);
+  await page.waitForTimeout(700);
+  await shot(page, '19-arcade-w-srodku');
+  await page.keyboard.press('Escape');
+  assert.equal(await focused(page), 'Arcade');
+  assert.deepEqual(await tiles(), front);
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(page), inside[1], 'półka pamięta ostatnią grę');
+  if (!inside.includes(start)) await page.keyboard.press('Escape');
+  await goTo(start);
+  log('kafel Arcade');
+}
+
 async function gameScenario() {
   const a = await open('Maciek', { viewport: { width: 1440, height: 900 } });
   await a.reload();
@@ -114,7 +211,7 @@ async function gameScenario() {
   await a.keyboard.press('Enter');
   await a.waitForTimeout(400);
   await shot(a, '02-poziom');
-  if (!rivals) await a.keyboard.press('ArrowDown');
+  if (!rivals && !stages) await a.keyboard.press('ArrowDown');
   await a.keyboard.press('Enter');
   await status(a, 'countdown');
   await a.waitForTimeout(700);
@@ -133,6 +230,8 @@ async function gameScenario() {
   await a.waitForSelector('#hub:not([hidden])');
   log('menu i solo z klawiatury');
   if (rivals) await rivalScenario(a);
+  if (stages) await careerScenario(a);
+  await arcadeScenario(a);
 
   // Dwie osoby na jednej klawiaturze: każda steruje swoją postacią
   await a.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /klawiatura/.test(x.textContent)).focus());
@@ -186,7 +285,7 @@ async function gameScenario() {
   const channels = await Promise.all([a, b].map((p) => p.evaluate(() => window.__app.conn.fastLink.fresh)));
   assert.deepEqual(channels, [true, true], 'mecz idzie szybkim kanałem UDP');
   assert.ok(Math.abs(ia.tick - ib.tick) < 20, `zegary obu graczy są blisko: ${ia.tick} i ${ib.tick}`);
-  assert.deepEqual(ia.score, ib.score);
+  if (!field) assert.deepEqual(ia.score, ib.score); // miejsca w stawce zmieniają się co chwilę
   console.log('      wyprzedzenie i poprawki predykcji:', JSON.stringify(ia.stats), JSON.stringify(ib.stats));
   log('oba okna widzą ten sam mecz');
 
@@ -272,7 +371,7 @@ async function gameScenario() {
   await c.waitForTimeout(1200);
   await shot(c, '12-telefon-menu');
   await c.getByRole('button', { name: /solo/ }).tap();
-  await c.getByRole('button', { name: rivals ? rivals[0].name : /Łatw/ }).tap();
+  await c.getByRole('button', { name: rivals ? rivals[0].name : stages ? new RegExp(stages[0].name) : /Łatw/ }).tap();
   await status(c, 'playing');
   await wallsAtEdges(c);
   await c.waitForTimeout(600);
@@ -302,7 +401,7 @@ async function gameScenario() {
 }
 
 try {
-  if (gameId === 'turniej') await cupScenario({ server, open, shot, status, focused, log });
+  if (['turniej', 'trojboj'].includes(gameId)) await cupScenario({ server, open, shot, status, focused, log, trio: gameId === 'trojboj' });
   else await gameScenario();
   assert.deepEqual(errors, []);
   console.log(`\nWszystko działa. Zrzuty: ${out}`);

@@ -167,7 +167,24 @@ vec3 day(vec2 w) {
   return c + disc(w, vec3(2.0, 1.85, 1.45), vec3(0.72, 0.52, 0.24)) * (1.0 - cover * 0.35);
 }
 
-vec3 backdrop(vec2 w) { return sky == 1 ? dusk(w) : sky == 2 ? polar(w) : day(w); }
+/** Świt w górach: złoty pas nad morzem mgieł i długie pióra chmur podświetlone od dołu. */
+vec3 dawn(vec2 w) {
+  float h = clamp((horizon - w.y) / (horizon - view.y), 0.0, 1.0);
+  vec3 c = mix(vec3(1.22, 0.8, 0.5), vec3(1.02, 0.62, 0.52), smoothstep(0.0, 0.16, h));
+  c = mix(c, vec3(0.66, 0.56, 0.74), smoothstep(0.12, 0.4, h));
+  c = mix(c, vec3(0.28, 0.46, 0.76), smoothstep(0.34, 0.7, h));
+  c = mix(c, vec3(0.1, 0.24, 0.56), smoothstep(0.66, 1.0, h));
+  vec2 q = vec2(w.x * 0.0012 + w.y * 0.0007 + time * 0.006, (w.y - horizon) * 0.0105);
+  float bend = fbm(q * 1.6 + 2.0);
+  float f = fbm(q * vec2(1.0, 1.5) + 0.8 * vec2(bend, bend * 0.5));
+  float under = fbm(q * vec2(1.0, 1.5) + vec2(0.03, 0.2) + 0.8 * vec2(bend, bend * 0.5));
+  float cover = smoothstep(0.42, 0.7, f) * smoothstep(0.05, 0.22, h) * smoothstep(1.05, 0.6, h);
+  vec3 lit = mix(vec3(1.3, 0.8, 0.56), vec3(1.0, 0.72, 0.8), smoothstep(0.1, 0.65, h));
+  c = mix(c, mix(lit, vec3(0.46, 0.44, 0.68), smoothstep(0.36, 0.62, under)), cover * 0.8);
+  return c + disc(w, vec3(1.9, 1.5, 1.0), vec3(0.62, 0.36, 0.16)) * (1.0 - cover * 0.4);
+}
+
+vec3 backdrop(vec2 w) { return sky == 1 ? dusk(w) : sky == 2 ? polar(w) : sky == 4 ? dawn(w) : day(w); }
 `;
 
 /** Składa kadr: tło, gra w świetle, mgła przy ziemi, iskry na śniegu, snopy światła. */

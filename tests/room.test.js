@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { TRIO } from '../shared/cup.js';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -394,7 +395,7 @@ for (const { net, game } of CASES) {
       const p = { slot, session: null, sure: [], ownFix: 0, memory: game.bot.createBotMemory(slot + 5, 1), frames: 0 };
       const receive = (m) => {
         if (m.t === 'start') {
-          p.session = new NetSession({ sim: game.sim, slot: m.slot, players: m.players, n: m.n, send: p.fast, onEvent: (e) => { if (e.sure) p.sure.push(`${e.type}:${e.k}`); } });
+          p.session = new NetSession({ sim: game.sim, slot: m.slot, players: m.players, n: m.n, setup: { stage: m.stage }, send: p.fast, onEvent: (e) => { if (e.sure) p.sure.push(`${e.type}:${e.k}`); } });
           p.send({ t: 'loaded', id: m.id });
         } else if (m.t === 's') p.session.receive(m, Date.now());
         else if (m.t === 'o' && m.n === p.session.n) p.session.opponent(m.p, m.c);
@@ -446,3 +447,60 @@ for (const { net, game } of CASES) {
     room.endSession();
   });
 }
+
+test('trójbój: tylko we dwoje, stała kolejność i procent wyniku dla przegranego', async (t) => {
+  timers(t);
+  const { room, join, tally } = setup();
+  room.games = TRIO.games.map((id) => ({ id, players: { min: 2, max: 4 } }));
+  room.loadGame = async () => party;
+  const [a, b, c] = ['Ala', 'Ola', 'Ela'].map((n) => join(n));
+  a.say({ t: 'propose', game: 'trojboj' });
+  b.say({ t: 'accept' });
+  await flush();
+  assert.deepEqual(room.session.slots.map((s) => s.name), ['Ala', 'Ola'], 'trzecia osoba nie wchodzi');
+  assert.equal(c.lobby().match.cup.kind, 'trojboj');
+  for (let at = 0; at < 3; at++) {
+    assert.equal(room.session.game, TRIO.games[at]);
+    await load(a, b);
+    await finish(room, at === 1 ? 1 : 0);
+    if (at < 2) { for (const p of [a, b]) p.say({ t: 'rematch' }); await flush(); }
+  }
+  const { cup } = a.lobby().match;
+  assert.equal(cup.gain[0], 100);
+  assert.ok(cup.points[0] >= 200 && cup.points[1] >= 100 && cup.points[1] < 200);
+  assert.equal(tally.get('Ala', 'cups'), 1);
+});
+
+test('trasa: wybrana zostaje na rewanż, a losowa zmienia się co mecz', async (t) => {
+  timers(t);
+  const { room, join } = setup();
+  room.games = [{ id: 'trasy', players: { min: 2, max: 4 }, stages: [{}, {}, {}] }];
+  const seen = [];
+  room.loadGame = async () => ({ ...party, sim: { ...party.sim, create: (seed, n, { stage }) => { seen.push(stage); return party.sim.create(seed, n); } } });
+  const [a, b] = ['Ala', 'Ola'].map((n) => join(n));
+  const play = async (stage, times) => {
+    a.say({ t: 'propose', game: 'trasy', stage });
+    const said = b.lobby().proposal.stage;
+    b.say({ t: 'accept' });
+    await flush();
+    const stages = [];
+    for (let i = 0; i < times; i++) {
+      await load(a, b);
+      stages.push(a.last('start').stage);
+      assert.equal(b.last('start').stage, stages[i]);
+      assert.equal(seen.at(-1), stages[i], 'serwer gra tę samą trasę, którą widać w przeglądarce');
+      await finish(room, 0);
+      for (const p of [a, b]) p.say({ t: 'rematch' });
+      await flush();
+    }
+    a.say({ t: 'leave' });
+    await flush();
+    return [said, stages];
+  };
+  assert.deepEqual(await play(2, 3), [2, [2, 2, 2]]);
+  for (const odd of [undefined, 7, -1, 1.5, 'length', {}]) {
+    const [said, stages] = await play(odd, 6);
+    assert.equal(said, null);
+    assert.ok(stages.every((x, i) => [0, 1, 2].includes(x) && x !== stages[i - 1]), `kolejne trasy: ${stages}`);
+  }
+});

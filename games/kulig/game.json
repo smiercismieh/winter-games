@@ -2,6 +2,7 @@
   "title": "Kulig",
   "description": "Trzy okrążenia po leśnej drodze. Koń biegnie tam, gdzie wskazują strzałki. W prezentach są marchewki, które dodają pędu, i śnieżne kule na rywali.",
   "order": 5,
+  "group": "arcade",
   "accent": "#a8481f",
   "players": { "min": 2, "max": 4 },
   "keys": [

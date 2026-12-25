@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { BOT_NAMES, MAX_SEATS, TICK_MS, playersOf } from '../shared/constants.js';
-import { CUP, cupOver, newCup, nextCup, scoreCup, standings } from '../shared/cup.js';
+import { BOT_NAMES, MAX_SEATS, TICK_MS, playersOf, stageFor } from '../shared/constants.js';
+import { CUP, cupById, cupOver, newCup, nextCup, scoreCup, standings } from '../shared/cup.js';
 import { Match } from '../shared/match.js';
 
 const MAX_AHEAD = 120; // tyle ticków w przód przyjmujemy wejścia
@@ -23,7 +23,7 @@ export class Room {
     Object.assign(this, { games, tally, loadGame, now, log, version });
     this.clients = new Set();
     this.seats = Array(MAX_SEATS).fill(null); // { token, name, client | null }
-    this.proposal = null; // { game, by, bots, yes, no }, a przy turnieju jeszcze short
+    this.proposal = null; // { game, by, bots, yes, no }, a przy turnieju jeszcze short, a w grze z trasami stage
     this.session = null; // trwający mecz
     this.sessions = 0;
     this.timer = null;
@@ -83,7 +83,7 @@ export class Room {
       case 'i': return this.input(seat, msg);
       case 'p': return client.fast({ t: 'p', x: Number(msg.x) || 0 });
       case 'q': return this.quality(seat, msg);
-      case 'propose': return this.propose(seat, msg.game, msg.bots, msg.short);
+      case 'propose': return this.propose(seat, msg.game, msg.bots, msg.short, msg.stage);
       case 'accept': return this.accept(seat);
       case 'decline': return this.decline(seat);
       case 'cancel': return this.cancel(seat);
@@ -160,12 +160,12 @@ export class Room {
     return this.seats.map((_, i) => i).filter((i) => this.seats[i]?.client && i !== this.proposal?.by);
   }
 
-  /** Turniej zachowuje się jak gra dla 2-4 osób. */
+  /** Turniej i trójbój zachowują się jak gry. */
   find(gameId) {
-    return gameId === CUP.id ? CUP : this.games.find((g) => g.id === gameId);
+    return cupById(gameId) ?? this.games.find((g) => g.id === gameId);
   }
 
-  propose(seat, gameId, bots, short) {
+  propose(seat, gameId, bots, short, stage) {
     const game = this.find(gameId);
     if (this.session || !game) return;
     // Druga osoba wybrała to samo: obie chcą, więc gramy.
@@ -173,7 +173,7 @@ export class Room {
     if (this.proposal && this.proposal.by !== seat) return;
     if (!this.seats.some((p, i) => p?.client && i !== seat)) return;
     const level = playersOf(game).max > 2 && [0, 1, 2].includes(bots) ? bots : null;
-    this.proposal = { game: gameId, by: seat, bots: level, ...(game === CUP && { short: !!short }), yes: [], no: [] };
+    this.proposal = { game: gameId, by: seat, bots: level, ...(game === CUP && { short: !!short }), ...(game.stages && { stage: Number.isInteger(stage) && game.stages[stage] ? stage : null }), yes: [], no: [] };
     this.broadcastLobby();
   }
 
@@ -260,31 +260,34 @@ export class Room {
     return slot.seat === null ? null : this.seats[slot.seat]?.client ?? null;
   }
 
-  start({ game: gameId, bots, short }, seats) {
+  start({ game: gameId, bots, short, stage = null }, seats) {
     this.proposal = null;
     const slots = [...seats].sort((a, b) => a - b).map((seat) => this.makeHuman(seat));
     if (bots !== null) while (slots.length < playersOf(this.find(gameId)).max) slots.push(this.makeBot(slots, bots));
-    const cup = gameId === CUP.id ? newCup(this.games, slots.length, short) : null;
-    return this.launch({ game: cup ? cup.games[0] : gameId, slots, bots, cup });
+    const kind = cupById(gameId);
+    const cup = kind ? newCup(kind, this.games, slots.length, short) : null;
+    return this.launch({ game: cup ? cup.games[0] : gameId, slots, bots, cup, pick: stage });
   }
 
   /** Rewanż albo następna gra turnieju, w tym samym składzie. */
   next() {
-    const { game, bots, cup, slots } = this.session;
+    const { game, bots, cup, slots, pick, stage } = this.session;
     const following = cup && nextCup(cup, this.games);
     // Bot, który wszedł za kogoś, zostaje, gdy boty są w umowie, trwa turniej albo nie byłoby z kim grać
     const keep = bots !== null || !!cup || this.humans().length < 2;
     const same = slots.filter((x) => x.seat !== null || keep)
       .map((x) => (x.seat === null ? { ...x, memory: null, loaded: true, rematch: true, ...freshLink() } : this.makeHuman(x.seat)));
-    return this.launch({ game: following ? following.games[following.at] : game, slots: same, bots, cup: following });
+    return this.launch({ game: following ? following.games[following.at] : game, slots: same, bots, cup: following, pick, last: stage });
   }
 
   makeHuman(seat) {
     return { seat, name: this.seats[seat].name, loaded: false, rematch: false, ...freshLink() };
   }
 
-  async launch({ game: gameId, slots, bots, cup }) {
-    const session = { id: randomUUID(), n: ++this.sessions, game: gameId, bots, cup, mod: null, match: null, slots, pausedBy: null, counted: false };
+  /** pick: wybrana trasa albo null (losowa), last: trasa z poprzedniego meczu. */
+  async launch({ game: gameId, slots, bots, cup, pick = null, last = null }) {
+    const stage = stageFor(this.games.find((g) => g.id === gameId), pick, last);
+    const session = { id: randomUUID(), n: ++this.sessions, game: gameId, bots, cup, pick, stage, mod: null, match: null, slots, pausedBy: null, counted: false };
     slots.forEach((s, i) => { s.index = i; });
     this.session = session;
     this.broadcastLobby();
@@ -307,7 +310,7 @@ export class Room {
   sendStart(slot) {
     const s = this.session;
     if (!slot || !s?.mod) return;
-    this.clientOf(slot)?.send({ t: 'start', id: s.id, n: s.n, game: s.game, slot: slot.index, players: s.slots.length });
+    this.clientOf(slot)?.send({ t: 'start', id: s.id, n: s.n, game: s.game, slot: slot.index, players: s.slots.length, stage: s.stage });
   }
 
   loaded(seat, id) {
@@ -321,7 +324,7 @@ export class Room {
 
   begin() {
     const s = this.session;
-    if (!s.match) s.match = new Match(s.mod.sim, Math.floor(Math.random() * 2 ** 31), s.slots.length);
+    if (!s.match) s.match = new Match(s.mod.sim, Math.floor(Math.random() * 2 ** 31), s.slots.length, { stage: s.stage });
     else s.match.resume();
     this.run();
   }

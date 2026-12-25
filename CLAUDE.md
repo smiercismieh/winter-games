@@ -16,6 +16,9 @@ Zanim wymyślisz albo zaczniesz kolejną grę, przeczytaj tę tabelę. Po każdy
 | Gra | Ocena użytkownika | Data |
 | --- | --- | --- |
 | Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone). Po zagraniu w sześć pozostałych: „zdecydowanie najlepsza”. Po meczach po sieci 25.12.2026: nie podobał się słup za graczem, „koniec ekranu to koniec boiska” (poprawione). Ścięcie i kiwka oraz rywale w trybie solo czekają na ocenę | 24-25.12.2026 |
+| Skoki | Zamówione przez użytkownika 25.12.2026, czekają na ocenę | |
+| Elfie figle i Trójbój | „Głosy z sali: nowożytny trójbój - siatkówka, skoki narciarskie i elfie figle”; ma nie zależeć od refleksu, żeby nie dokuczały skoki pingu. Czekają na ocenę | |
+| Autokros | Zamówiony przez użytkownika 25.12.2026: „odwzorowujemy gierkę, której się nie da nigdzie kupić i pobrać - Autocross Racing”, core jak w oryginale (KJM, 2007), klimat może być świąteczny. Czeka na ocenę | |
 | Łap karpia | Śmieszny, ale na raz | 24.12.2026 |
 | Łyżwy | „Kojarzę ten typ gierki z pracy, ale jakoś nie mój klimat” | 25.12.2026 |
 | Bombki, Kraksa, Śnieżna bitwa, Kulig | Nie przypadły do gustu: „za dużo zasad, wolę prostotę jak w siatkówce” | 24.12.2026 |
@@ -26,6 +29,7 @@ Co z tego wynika:
 - **Nie rób wariantów gier, które nie przypadły do gustu:** bombki na planszy z kratek, spychanie się z areny, pojedynek na rzuty zza osłony, wyścig zaprzęgów. Nie rozbudowuj ich bez prośby.
 - **Siatkogluty rozwijamy w pierwszej kolejności,** zamiast robić kolejne gry, i bez nowych zasad. Kierunek odbicia zależy od miejsca trafienia, a w wyskoku ruch gluta dodaje siły (`launch` w `sim.js`). Odbicie z ziemi, piłka nad głową i zagrywka mają zostać takie, jakie są, bo to je użytkownik polubił. Pilnuje tego `tests/siatkogluty.test.js`.
 - **Koniec ekranu to koniec planszy.** W szybkiej grze ściana ma być tam, gdzie kończy się obraz. Bez słupów i pasa scenerii za nimi, bo wtedy trudno wyczuć, gdzie piłka się odbije. Załatwia to pole `crop` w `WORLD`.
+- **Menu:** cztery główne tytuły (Siatkogluty, Skoki, Elfie figle, Autokros) i Trójbój. Wszystko inne ma `"group": "arcade"` w `game.json` i stoi razem z Turniejem za jednym kaflem Arcade. O nowym głównym tytule decyduje użytkownik.
 - **Żart to za mało.** Karp bawi raz, więc pomysł musi mieć powód, żeby zagrać dziesiąty mecz.
 - **Efekty nie zastąpią gry.** Zasady oświetlenia i błysków są w sekcji „Styl”.
 - Pięć gier powstało, zanim użytkownik zagrał w którąkolwiek z nich. Następną oddaj do zagrania i poczekaj na ocenę, zanim zaczniesz kolejną.
@@ -42,7 +46,7 @@ Co z tego wynika:
 
 ## Ile osób
 
-Przy każdej nowej grze rozważ, czy tytuł zyska na więcej niż dwóch graczach, i napisz użytkownikowi w jednym zdaniu, co wybrałeś i dlaczego. Siatkogluty i Śnieżna bitwa są na dwie osoby, Łyżwy, Bombki, Kraksa, Kulig i Łap karpia na 2-4. Gra dla większej grupy musi nadal być dobra we dwoje.
+Przy każdej nowej grze rozważ, czy tytuł zyska na więcej niż dwóch graczach, i napisz użytkownikowi w jednym zdaniu, co wybrałeś i dlaczego. Siatkogluty i Śnieżna bitwa są na dwie osoby, Skoki, Elfie figle, Autokros, Łyżwy, Bombki, Kraksa, Kulig i Łap karpia na 2-4. Gra dla większej grupy musi nadal być dobra we dwoje.
 
 - Liczbę osób ustawia pole `players: { "min": 2, "max": 4 }` w `game.json` (domyślnie dwie, najwyżej cztery). HUB, zaproszenia, wynik i boty na wolnych miejscach działają wtedy same.
 - `create(seed, liczbaGraczy)` musi działać dla każdej dozwolonej liczby. `score`, wejścia i początek `tracked` mają długość równą liczbie graczy.
@@ -50,6 +54,8 @@ Przy każdej nowej grze rozważ, czy tytuł zyska na więcej niż dwóch graczac
 - Gdy ktoś wyjdzie z gry dla większej grupy, jego pozycję przejmuje bot. Bot musi więc umieć zacząć w dowolnym momencie meczu.
 - Pozycje startowe zmieniaj co rundę, a w grze bez rund losuj je w `create` (wzór: `turn` w `games/karp/sim.js`). Boty nie mogą przy równych celach zawsze wybierać gracza o niższym numerze.
 - Turniej (`shared/cup.js`) sam bierze każdą grę pasującą do liczby osób. Punkty zależą od kolejności w `score`, więc `score` ma uczciwie ustawiać także miejsca za zwycięzcą.
+- `menuOf` w `shared/cup.js` układa menu: główne tytuły, Trójbój i kafel Arcade, a za nim reszta.
+- Trójbój (`TRIO` w `shared/cup.js`) to turniej ze stałą listą gier, tylko we dwoje. Punkty to procent wyniku zwycięzcy, więc `score` przegranego musi uczciwie mówić, jak blisko był.
 - W grach dla dwóch osób wynik jest duży, po bokach. W grach dla 2-4 osób to rząd plakietek u góry, więc zostaw na nie ok. 70 jednostek świata.
 - Jedna klawiatura zostaje na dwie osoby.
 
@@ -78,6 +84,13 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 - `createView` dostaje `rival` (cały wpis albo `null`) i `champion`, a `client.js` eksportuje `drawPortrait(canvas, id, { hidden })`. Rywal może mieć własne kolory, bo gra tylko na jednym urządzeniu
 - Poziomy 0-2 zostają: używa ich turniej, pokaz w menu i testy
 
+**Trasy i kariera** (nieobowiązkowe): pola `stages`, `garage` i `field` w `game.json`. Wzór: `games/autokros/`.
+- `stages`: lista `{ id, name, about }`. Po sieci i we dwoje HUB pyta o trasę (albo losuje inną niż ostatnio), a `create(seed, liczbaGraczy, { stage, car })` dostaje jej numer. `stage: null` znaczy: wylosuj z ziarna
+- `garage`: lista `{ id, name, about, price }` od najsłabszego. Tryb solo staje się karierą (`public/core/career.js`): podium otwiera następną trasę, nagrody kupują auta, postęp zostaje w przeglądarce. `car` to numer auta w karierze, a `null` oznacza wyścig z ludźmi w równych autach. `champion` to zdanie po zdobyciu pucharu
+- `field`: ile aut jedzie razem z komputerowymi. `score` to wtedy liczba pokonanych, a HUB pokazuje miejsce (`field - score`)
+- **Bot to nie człowiek.** Boty skręcają płynnie i widzą bez opóźnienia, więc w grze zręcznościowej z komputerową stawką sprawdź tempo modelem człowieka: strzałki, refleks ok. 0,2 s, spóźnione kontry. Pierwsza wersja Autokrosu przechodziła wszystkie testy botów, a taki kierowca kończył na 20. miejscu. Wzór: `human` w `tests/autokros.test.js`
+- `client.js` dostaje `game` (cały wpis) i eksportuje `drawStage(canvas, numer | null, { hidden })` oraz `drawCar(canvas, numer, { hidden })`
+
 **`poster.jpg`**: karta gry w menu. Robi ją `npm run poster -- <id>` ze zbliżeniem na postacie; pasek nazwy zasłania dolną ćwiartkę, więc akcja ma być wyżej.
 
 **`sim.js`**: czysta symulacja, 60 kroków na sekundę. Importuje tylko z `shared/`, zawsze ścieżką względną.
@@ -93,7 +106,7 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 
 ### Zasady, od których zależy gra po sieci
 
-- Stan jest mały: do 4000 znaków JSON (pilnuje test), najlepiej poniżej 1200, żeby zmieścił się w jednym pakiecie. Planszę trzymaj jako napis (wzór: `games/bombki/sim.js`), długą linię też (ślady w `games/lyzwy/sim.js`: dwa znaki na odcinek).
+- Stan jest mały: do 4000 znaków JSON (pilnuje test), najlepiej poniżej 1200, żeby zmieścił się w jednym pakiecie. Gdy obiektów jest dużo, `sim.js` eksportuje `pack(state)` i `unpack(packed)`, które działają tylko na drodze przez sieć (wzór: 20 aut w `games/autokros/sim.js`, 870 zamiast 3900 znaków). Muszą być bezstratne, więc symulacja sama zaokrągla stan. Planszę trzymaj jako napis (wzór: `games/bombki/sim.js`), długą linię też (ślady w `games/lyzwy/sim.js`: dwa znaki na odcinek).
 - Stan to zwykły JSON: bez klas, `Map`, `undefined`, `NaN`.
 - W `sim.js` nie ma `Math.random`, `Date` ani zmiennych modułu. Losowość tylko z ziarna trzymanego w stanie.
 - Serwer liczy prawdę. Przeglądarka przewiduje i po każdej migawce odtwarza ostatnie ticki, więc `step` musi być tani (poniżej 0,1 ms).
@@ -102,6 +115,7 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 - Po `winner !== null` symulacja dalej liczy kroki, ale wynik się nie zmienia.
 - Kolory graczy to `PLAYER_COLORS` z `shared/constants.js`, te same co `--p1`…`--p4` w CSS. W grze z podziałem na strony gracz 0 jest po lewej.
 - Przeciwnik na ekranie jest przewidywany, więc jego nagłe zwroty widać z opóźnieniem 1-3 ticków. Unikaj mechanik, w których decyduje ułamek sekundy między dwiema osobami.
+- Gdy użytkownik prosi o grę odporną na skoki pingu, wzorem są Skoki (każdy na swoim torze, nic nie zależy od ruchu rywala) i Elfie figle (liczy się obserwacja i blef). W Figlach krok gracza rusza z opóźnieniem `DELAY`, bo inaczej szarpnięcie po spóźnionym pakiecie zdradzałoby, który elf jest człowiekiem.
 - Przyciski: `left right up down a b`. Klawisze przypisuje `public/core/input.js`; jeśli gra nie używa `a`, niech znaczy to samo co główna akcja.
 - Nie może istnieć pozycja, z której mecz nigdy się nie skończy (zaklinowana piłka, wieczna obrona za osłoną, rundy bez rozstrzygnięcia). Dodaj coś, co kończy przestój: zamieć w Bombkach, pękająca kra, sanie nad Śnieżną bitwą. Sprawdź to botami i losowym wciskaniem klawiszy.
 - Boty na serwerze liczą się co tick, więc szukanie drogi rób co kilka ticków, a nie w każdym.
@@ -110,23 +124,23 @@ Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejes
 
 Poprzeczka jest wysoko: użytkownik chce polotu i finezji, więc każda gra ma wyglądać jak kadr z filmu, a nie jak schemat. Font Grandstander, zmienne kolorów w `public/app.css`. Wspólna kreska: miękkie gradienty, ciemny kontur postaci, ciepłe światła, śnieg.
 
-Każda gra ma inną porę i miejsce: Siatkogluty to zmierzch na wsi, Łyżwy leśny staw nocą z lotu ptaka, Bombki nocne podwórko z latarniami, Kraksa noc polarna z zorzą, Śnieżna bitwa słoneczny dzień w górach, Kulig cztery pory na czterech trasach, Łap karpia wieczór w kuchni przy ogniu. HUB pokazuje na żywo scenę wybranej gry.
+Każda gra ma inną porę i miejsce: Siatkogluty to zmierzch na wsi, Łyżwy leśny staw nocą z lotu ptaka, Bombki nocne podwórko z latarniami, Kraksa noc polarna z zorzą, Śnieżna bitwa słoneczny dzień w górach, Kulig cztery pory na czterech trasach, Łap karpia wieczór w kuchni przy ogniu, Skoki świt na skoczni, Elfie figle nocna zmiana w warsztacie z zabawkami, Autokros dziesięć tras od wieczornego rynku w Gorlicach po noc w Betlejem. HUB pokazuje na żywo scenę wybranej gry.
 
 **Etap filmowy** (`core/cinema.js`). Gra rysuje na zwykłym płótnie, a karta graficzna dokłada niebo, światła, odbicia, poświatę, fale uderzeniowe, ruch kamery i kolory.
 
-- Widok tworzy raz `const look = new Look({…})` i zwraca go obok `resize`, `event`, `draw`. Pola opisuje sam plik; nieba do wyboru to `dusk`, `polar` i `day`.
+- Widok tworzy raz `const look = new Look({…})` i zwraca go obok `resize`, `event`, `draw`. Pola opisuje sam plik; nieba do wyboru to `dusk`, `polar`, `day` i `dawn`, a we wnętrzu `null`.
 - W `draw` co klatkę: `look.light(x, y, promień, kolor, siła)`, najważniejsze najpierw, najwyżej 64. W `event`: `flash` (błysk), `wave` (fala), `jolt` (wstrząs), `punch` (krótkie zbliżenie), `follow` (najazd kamery).
 - Napisy, imiona i dymki rysuj na `frame.ui`, a nie na płótnie gry, inaczej dostaną światło i ziarno.
 - `cam.film` mówi, czy etap działa. Bez WebGL2 gra ma sama namalować niebo i nadal być czytelna. Z filmem jasne powierzchnie (śnieg, lód) maluj o ton ciemniej, bo światła je rozjaśnią. `peak` ogranicza prześwietlenia; obejrzyj wybuchy i zderzenia, nie tylko spokojne kadry.
 - Mocne efekty mają szanować `calm`.
 - **Obraz nie może męczyć oczu.** Piękna ma być scena, a nie błyski. To, co dzieje się co chwilę (odbicie, krok, zwykłe trafienie), nie dostaje `wave`, `jolt` ani `punch`, a `flash` najwyżej ok. 0,25. Mocniejszy akcent zostaw na punkt i koniec meczu, i też bez białych plam. Nic nie mruga szybciej niż raz na sekundę. Wzór: `games/siatkogluty/client.js`.
 
-**Pomocnicze** z `core/fx.js`: cząsteczki (kształt `puff` to miękki obłok), sprężyny, `glowSprite`, `Sprites` na obrazki rysowane raz, `Snowfall` i `NearSnow` (płatki przy obiektywie), `Fireworks`, `ribbon` (smuga za ruchem), `bigText` (duże napisy z wyskakujących liter: rundy, zwycięzcy, punkty). `core/audio.js` daje ton, szum i dzwonek.
+**Pomocnicze** z `core/fx.js`: cząsteczki (kształt `puff` to miękki obłok), sprężyny, `glowSprite`, `Sprites` na obrazki rysowane raz, `Snowfall` i `NearSnow` (płatki przy obiektywie), `Fireworks`, `ribbon` (smuga za ruchem), `bigText` (duże napisy z wyskakujących liter: rundy, zwycięzcy, punkty). `core/audio.js` daje ton, szum, dzwonek i `hum`, czyli dźwięk ciągły (silnik, opony), który sam cichnie, gdy gra przestaje go odświeżać.
 
 ## Gotowe znaczy
 
 1. `npm test` przechodzi. Kontrakt sam obejmuje nową grę: koniec każdego meczu, równe miejsca, poziomy bota, rozmiar stanu i pełny mecz przez Wi-Fi gubiące pakiety. Test wypisuje też, ile trwa mecz.
-2. `npm run e2e -- <id>` przechodzi (wymaga zainstalowanego Chrome). Po zmianach w turnieju także `npm run e2e -- turniej`.
+2. `npm run e2e -- <id>` przechodzi (wymaga zainstalowanego Chrome). Po zmianach w menu, zapraszaniu i turnieju także `npm run e2e -- turniej` i `npm run e2e -- trojboj`.
 3. Zrzuty z `.e2e/` są **obejrzane**, nie tylko wygenerowane: menu, mecz, pauza, wynik, telefon. Sprawdź oba okna meczu: 16:10 i MacBook z paskiem przeglądarki (1512×830).
 4. Plakat w menu jest czytelny jako mała karta.
 5. README ma nową grę na liście.
