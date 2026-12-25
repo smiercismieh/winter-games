@@ -8,17 +8,29 @@ const PARTS = [[BLOB.headY, HEAD_REACH], [BLOB.bodyY, BLOB.bodyR + BALL_R]]; // 
 const STEP = RUN_V / 60; // droga gluta w jednym ticku
 
 // error: szansa na złe ustawienie, slip: jego skala, react: opóźnienie w tickach
-// attack: chęć do wystawiania i ataku, aim: o ile chybia w ataku, need: jak trudna musi być piłka, żeby skakał
-// wary: czy cofa się, gdy widzi, że rywal skacze do ataku
+// attack: chęć do wystawiania i ataku, rush: chęć do ataku od razu, bez wystawy
+// aim: o ile chybia w ataku, need: jak trudna musi być piłka, żeby skakał, drop: o ile bardziej lubi kiwkę niż ścięcie
+// place: jak często z ziemi celuje tam, gdzie rywala nie ma, wary: czy cofa się, gdy rywal skacze do ataku
+const BASE = { error: 0.2, slip: 110, react: 10, attack: 0.5, rush: 0.35, aim: 38, need: -24, drop: 0, place: 0, wary: false };
 const LEVELS = [
-  { error: 0.42, slip: 150, react: 20, attack: 0.3, aim: 60, need: -40, wary: false },
-  { error: 0.2, slip: 110, react: 10, attack: 0.5, aim: 38, need: -24, wary: false },
+  { error: 0.42, slip: 150, react: 20, attack: 0.3, aim: 60, need: -40 },
+  {},
   { error: 0.05, slip: 80, react: 6, attack: 0.9, aim: 14, need: -16, wary: true },
 ];
 
-/** level: 0 łatwy, 1 średni, 2 trudny */
+/** Rywale z game.json, każdy z innym stylem. Kolejność i siły pilnuje tests/siatkogluty.test.js. */
+const RIVALS = {
+  kluska: { error: 0.5, slip: 170, react: 24, attack: 0 },
+  babcia: { error: 0.32, slip: 145, react: 18, attack: 0, place: 0.9 },
+  cwaniak: { error: 0.12, slip: 100, react: 9, attack: 0.7, rush: 0.4, aim: 20, need: -36, drop: 26, place: 0.6 },
+  mur: { error: 0.05, slip: 90, react: 5, attack: 0.12, rush: 0, aim: 20, need: -14, place: 0.5, wary: true },
+  taran: { error: 0.26, slip: 130, react: 12, attack: 1, rush: 0.9, aim: 46, need: -60, drop: -40 },
+  halny: { error: 0.05, slip: 80, react: 7, attack: 0.95, rush: 0.5, aim: 14, need: -16, drop: 7, place: 0.6, wary: true },
+};
+
+/** level: 0 łatwy, 1 średni, 2 trudny albo nazwa rywala */
 export const createBotMemory = (seed = 7, level = 1) => ({
-  ...LEVELS[level], rng: seed >>> 0 || 7, touch: -1, offset: 26, wrong: 0, ready: 0, wait: 0, set: 0, hunt: false, plan: null,
+  ...BASE, ...(RIVALS[level] ?? LEVELS[level]), rng: seed >>> 0 || 7, touch: -1, offset: 26, wrong: 0, ready: 0, wait: 0, set: 0, hunt: false, placed: false, plan: null,
 });
 
 function rand(m) {
@@ -42,7 +54,8 @@ export function bot(s, side, m) {
     m.wrong = rand(m) < (last ? m.error / 2 : m.error) ? (rand(m) - 0.5) * m.slip : 0;
     m.offset = (last ? 30 : 16) + rand(m) * 22;
     m.set = eager && !last ? 110 + rand(m) * 110 : 0; // jak daleko od siatki ma spaść wystawa
-    m.hunt = eager && (used > 0 || rand(m) < 0.35); // najłatwiej atakować własną wystawę, ale wysoką piłkę można od razu
+    m.hunt = eager && (used > 0 || rand(m) < m.rush); // najłatwiej atakować własną wystawę, ale wysoką piłkę można od razu
+    m.placed = !m.set && m.place > 0 && rand(m) < m.place;
     m.plan = null;
     const ownTouch = s.lastTouch[side] > s.lastTouch[1 - side];
     m.ready = s.t + Math.round(ownTouch ? 3 : m.react * (1 + rand(m)));
@@ -88,8 +101,18 @@ export function bot(s, side, m) {
     const danger = m.wary && rival.y < GROUND - 60 && (ball.x - NET.x) * away < 0 && Math.abs(ball.x - rival.x) < 190;
     return go(me.x, HOME[side] + (danger ? away * 80 : 0));
   }
-  const offset = m.set ? setOffset((land - NET.x) * away - m.set) : Math.abs(land - NET.x) < 130 ? m.offset * 0.7 : m.offset;
+  let offset = Math.abs(land - NET.x) < 130 ? m.offset * 0.7 : m.offset;
+  if (m.set) offset = setOffset((land - NET.x) * away - m.set);
+  else if (m.placed) offset = setOffset((land - farFrom(s.blobs[1 - side].x, side)) * away);
   return go(me.x, keepIn(land + away * (offset + m.wrong)), 5);
+}
+
+/** Róg po drugiej stronie, do którego rywal ma dalej: pod siatką albo przy tylnej ścianie. */
+function farFrom(rival, side) {
+  const toNet = side ? -1 : 1;
+  const short = NET.x + toNet * 105;
+  const deep = NET.x + toNet * (NET.x - 95);
+  return Math.abs(rival - short) > Math.abs(rival - deep) ? short : deep;
 }
 
 /** O ile stanąć za piłką, żeby po odbiciu z ziemi spadła `dist` jednostek bliżej siatki. */
@@ -140,7 +163,8 @@ function planAttack(s, side, m) {
           if ((Math.abs(x - me.x) - 6) / STEP > at - 3) continue; // nie zdąży dobiec
           const hit = { x: ball.x, y: ball.y, vx: 0, vy: 0 };
           launch(hit, (toNet * dx) / r, dy / r, forceOf(path[k].push, dx / r));
-          const score = rate(hit, rival, side);
+          const late = rate(hit, rival, side);
+          const score = late === null ? null : late + (dir < 0 ? m.drop : 0);
           if (score === null || (best && score <= best.score) || !firstTouch(track, at, path, k, x, toNet)) continue;
           best = { dir, from, x, at: s.t + at, score };
         }

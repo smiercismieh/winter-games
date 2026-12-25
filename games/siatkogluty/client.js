@@ -1,30 +1,30 @@
 // Siatkogluty: rysowanie i dźwięk. Nie zmienia stanu gry, tylko go pokazuje.
 import { Look } from '/core/cinema.js';
 import { Fireworks, NearSnow, Particles, Spring, bigText, glowSprite, rgb, ribbon } from '/core/fx.js';
-import { BALL_R, BLOB, GROUND, HIT_V, HOME, MAX_TOUCHES, NET, RUN_V, WORLD } from './sim.js';
+import { BALL_R, GROUND, HIT_V, HOME, MAX_TOUCHES, NET, RUN_V, WORLD } from './sim.js';
 import { ballSprite } from './ball.js';
+import { PLAYERS, RIVAL_SKINS, drawGlut } from './glut.js';
 import { chimneys, paintScene, villageLights } from './scene.js';
 
-const SKINS = [
-  { light: '#ff9aa8', base: '#ee4a63', dark: '#a81f3d', line: '#7d1230', hat: '#1f8a5b', hatDark: '#12603f', confetti: ['#ee4a63', '#ff9aa8', '#ffc44d', '#ffffff'] },
-  { light: '#8ff0e2', base: '#17b3a3', dark: '#0b7470', line: '#07504f', hat: '#d92b46', hatDark: '#9c1530', confetti: ['#17b3a3', '#8ff0e2', '#ffc44d', '#ffffff'] },
-];
 const BULBS = ['#ffd36b', '#ff7d7d', '#8fe3ff', '#9df0b0'];
 const TAU = Math.PI * 2;
 const VILLAGE = villageLights(WORLD.w, GROUND);
 const SMOKE = chimneys(WORLD.w, GROUND);
-const GLOW = SKINS.map((s) => rgb(s.base));
 const BULB_GLOW = BULBS.map(rgb);
 const ICE = GROUND + 15; // tu zaczyna się tafla z odbiciami
 const SMASHED = 0.35; // od tej siły odbicie brzmi i wygląda jak ścięcie
 
-export function createView({ audio, calm }) {
+export { drawPortrait } from './glut.js';
+
+/** rival: przeciwnik z game.json w grze solo. champion: czy gracz pokonał już wszystkich. */
+export function createView({ audio, calm, rival = null, champion = false }) {
+  const skins = [champion ? { ...PLAYERS[0], gold: true } : PLAYERS[0], rival ? RIVAL_SKINS[rival.id] : PLAYERS[1]];
+  const GLOW = skins.map((s) => rgb(s.base));
   const back = document.createElement('canvas');
   const fx = new Particles(420);
   const glows = BULBS.map((c) => glowSprite(c));
-  const skinGlow = SKINS.map((s) => glowSprite(s.base));
   const warm = glowSprite('rgba(255,196,110,.9)');
-  const faces = SKINS.map(() => ({
+  const faces = skins.map(() => ({
     squash: new Spring(320, 15), lean: new Spring(140, 14), hat: new Spring(90, 7), dive: new Spring(210, 20),
     blink: 2 + Math.random() * 3, mood: 0, moodT: 0, pvx: 0,
   }));
@@ -44,6 +44,7 @@ export function createView({ audio, calm }) {
   let note = null;
   let netWobble = 0;
   let serveAge = 1;
+  let helloAge = 0;
 
   function resize(cam) {
     back.width = cam.w;
@@ -79,7 +80,7 @@ export function createView({ audio, calm }) {
         ballNormal = Math.atan2(e.ny, e.nx);
         // Odbicie pada co sekundę, więc ma nie błyskać: wystarczą ugięcie, śnieg i dźwięk
         look.flash(e.x, e.y, 150, GLOW[e.k], 0.22, 0.3);
-        fx.burst(9, { x: e.x, y: e.y, angle: ballNormal, spread: 2.4, speed: 260, g: 500, size: 6, life: 0.45, colors: ['#ffffff', SKINS[e.k].light] });
+        fx.burst(9, { x: e.x, y: e.y, angle: ballNormal, spread: 2.4, speed: 260, g: 500, size: 6, life: 0.45, colors: ['#ffffff', skins[e.k].light] });
         audio.tone({ freq: (e.k ? 250 : 215) * (e.air ? 1.25 : 1) * (1 - Math.min(0, e.f) * 0.3), to: 105, dur: 0.17, type: 'triangle', gain: 0.5 + Math.min(0, e.f) * 0.25, pan });
         audio.noise({ freq: 1500, dur: 0.05, gain: 0.16 + Math.min(0, e.f) * 0.1, pan });
         if (e.f > SMASHED) {
@@ -88,7 +89,7 @@ export function createView({ audio, calm }) {
           audio.noise({ freq: 2600, dur: 0.06, gain: 0.2 * e.f, pan });
           audio.tone({ freq: 150, to: 52, dur: 0.2, type: 'sine', gain: 0.42 * e.f, pan });
           audio.noise({ freq: 900, dur: 0.3, gain: 0.1 * e.f, attack: 0.05, delay: 0.03, pan });
-          fx.burst(12, { x: e.x, y: e.y, angle: ballNormal, spread: 0.9, speed: 520, g: 620, size: 6, life: 0.5, colors: ['#ffffff', SKINS[e.k].light, '#ffe2b0'] });
+          fx.burst(12, { x: e.x, y: e.y, angle: ballNormal, spread: 0.9, speed: 520, g: 620, size: 6, life: 0.5, colors: ['#ffffff', skins[e.k].light, '#ffe2b0'] });
         }
         break;
       case 'wall':
@@ -129,7 +130,7 @@ export function createView({ audio, calm }) {
         faces[1 - e.k].moodT = 99;
         confetti(e.k, calm ? 20 : 80);
         winner = e.k;
-        works.start(calm ? 3 : 7, SKINS[e.k].confetti, { l: 160, r: WORLD.w - 160, t: 70, b: 300, floor: GROUND - 60 });
+        works.start(calm ? 3 : 7, skins[e.k].confetti, { l: 160, r: WORLD.w - 160, t: 70, b: 300, floor: GROUND - 60 });
         // Refren „Jingle Bells” (domena publiczna)
         [[659, 0], [659, 1], [659, 2], [659, 4], [659, 5], [659, 6], [659, 8], [784, 9], [523, 10], [587, 11], [659, 12]]
           .forEach(([f, beat]) => audio.bell(f, 0.45 + beat * 0.17, 0.2, 0.6));
@@ -144,7 +145,7 @@ export function createView({ audio, calm }) {
   }
 
   function confetti(side, n) {
-    fx.burst(n, { x: HOME[side], y: GROUND - 270, angle: -Math.PI / 2, spread: 2.4, speed: 620, g: 620, drag: 1.3, size: 15, life: 2.2, shape: 'paper', colors: SKINS[side].confetti, floor: GROUND + 14 });
+    fx.burst(n, { x: HOME[side], y: GROUND - 270, angle: -Math.PI / 2, spread: 2.4, speed: 620, g: 620, drag: 1.3, size: 15, life: 2.2, shape: 'paper', colors: skins[side].confetti, floor: GROUND + 14 });
   }
 
   function update(state, dt) {
@@ -213,6 +214,7 @@ export function createView({ audio, calm }) {
     near.draw(ctx, cam, calm ? dt * 0.4 : dt, time, 40);
     if (!hub) drawOffscreen(ui, state.ball, cam);
     if (note) drawNote(ui);
+    if (rival && state.t < 80) drawHello(ui, (helloAge += dt));
   }
 
   /** Odbicia w tafli przed boiskiem. */
@@ -230,6 +232,8 @@ export function createView({ audio, calm }) {
     ctx.drawImage(ballSprite(), state.ball.x - BALL_R, state.ball.y - BALL_R, BALL_R * 2, BALL_R * 2);
     ctx.restore();
   }
+
+  const drawBlob = (ctx, b, i, state, time, alpha = 1) => drawGlut(ctx, b, faces[i], { skin: skins[i], side: i, ball: state.ball, rally: state.phase === 'rally', time, alpha });
 
   // ---------- elementy sceny ----------
 
@@ -346,225 +350,6 @@ export function createView({ audio, calm }) {
     ctx.restore();
   }
 
-  function blobPath(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(-34, 0);
-    ctx.bezierCurveTo(-54, -3, -52, -44, -43, -66);
-    ctx.bezierCurveTo(-38, -78, -38, -84, -35.5, -95);
-    ctx.bezierCurveTo(-32, -117, -17, -126, 0, -126);
-    ctx.bezierCurveTo(17, -126, 32, -117, 35.5, -95);
-    ctx.bezierCurveTo(38, -84, 38, -78, 43, -66);
-    ctx.bezierCurveTo(52, -44, 54, -3, 34, 0);
-    ctx.closePath();
-  }
-
-  function drawBlob(ctx, b, i, state, time, alpha = 1) {
-    const s = SKINS[i];
-    const f = faces[i];
-    const breathe = Math.sin(time * 2.2 + i * 2) * 0.012;
-    const joy = f.mood > 0 && b.y >= GROUND ? Math.abs(Math.sin(time * 9)) * 0.07 : 0;
-    const sy = Math.max(0.62, Math.min(1.3, 1 + f.squash.value + breathe + joy));
-    const sx = 1 / Math.sqrt(sy);
-
-    ctx.save();
-    ctx.translate(b.x, b.y);
-    ctx.transform(1, 0, -f.lean.value * 0.09, 1, 0, 0);
-    ctx.translate(0, -BLOB.bodyY);
-    ctx.rotate(f.dive.value * 0.15);
-    ctx.translate(0, BLOB.bodyY);
-    ctx.scale(sx, sy);
-
-    // Galaretka: ciemniejsza przy brzegu, podświetlona od spodu
-    blobPath(ctx);
-    const body = ctx.createLinearGradient(0, -126, 0, 0);
-    body.addColorStop(0, s.base);
-    body.addColorStop(0.5, s.dark);
-    body.addColorStop(0.74, s.base);
-    body.addColorStop(1, s.light);
-    ctx.fillStyle = body;
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.5 * alpha;
-    ctx.drawImage(skinGlow[i], -58, -62, 116, 92);
-    ctx.globalAlpha = 0.42 * alpha;
-    ctx.drawImage(skinGlow[i], -52, -142, 84, 84);
-    // Pęcherzyki powoli płyną w górę
-    ctx.fillStyle = s.light;
-    for (let j = 0; j < 7; j++) {
-      const k = (time * (0.06 + j * 0.011) + j * 0.37) % 1;
-      const w = 34 - k * 14;
-      ctx.globalAlpha = 0.5 * Math.sin(k * Math.PI) * alpha;
-      ctx.beginPath();
-      ctx.arc(Math.sin(j * 2.6 + time * 0.5) * w, -8 - k * 104, 2.2 + (j % 3) * 1.7, 0, TAU);
-      ctx.fill();
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    // Grubość ścianki: cień przy brzegu i jasny kontur od środka
-    ctx.globalAlpha = 0.34 * alpha;
-    ctx.strokeStyle = s.line;
-    ctx.lineWidth = 19;
-    blobPath(ctx);
-    ctx.stroke();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.55 * alpha;
-    const rim = ctx.createLinearGradient(-50, 0, 50, 0);
-    rim.addColorStop(0, s.light);
-    rim.addColorStop(0.35, 'rgba(255,255,255,0)');
-    rim.addColorStop(0.72, 'rgba(255,190,130,0)');
-    rim.addColorStop(1, '#ffc59a');
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = 8;
-    blobPath(ctx);
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.globalAlpha = 0.85 * alpha;
-    blobPath(ctx);
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = s.line;
-    ctx.stroke();
-    ctx.globalAlpha = alpha;
-
-    // Mokry połysk: długi refleks i dwa ostre odblaski
-    const shine = ctx.createLinearGradient(-38, -96, -24, -18);
-    shine.addColorStop(0, 'rgba(255,255,255,.95)');
-    shine.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = shine;
-    ctx.beginPath();
-    ctx.moveTo(-29, -104);
-    ctx.bezierCurveTo(-34, -86, -43, -62, -42, -34);
-    ctx.bezierCurveTo(-41, -20, -37, -16, -35, -26);
-    ctx.bezierCurveTo(-36, -52, -30, -76, -23, -98);
-    ctx.quadraticCurveTo(-25, -108, -29, -104);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.9)';
-    ctx.beginPath();
-    ctx.ellipse(34, -30, 3.4, 9, 0.12, 0, TAU);
-    ctx.ellipse(31, -48, 2, 3.4, 0.2, 0, TAU);
-    ctx.fill();
-
-    drawFace(ctx, b, i, state, f, s);
-    drawHat(ctx, f, s, i);
-    ctx.restore();
-  }
-
-  function drawFace(ctx, b, i, state, f, s) {
-    const dx = state.ball.x - b.x;
-    const dy = state.ball.y - (b.y - 92);
-    const d = Math.hypot(dx, dy) || 1;
-    const look = Math.max(-1, Math.min(1, dx / 170));
-    const cx = look * 7;
-    const eyeY = -88;
-    const shut = f.blink < 0;
-    const happy = f.mood > 0;
-    const sad = f.mood < 0;
-    // Zmarszczone brwi: glut leci do piłki przed sobą i zaraz zetnie
-    const fierce = !happy && !sad && state.phase === 'rally' && b.y < GROUND - 60 && d < 280 && b.push * dx > 30;
-
-    ctx.fillStyle = 'rgba(255,255,255,.2)';
-    for (const k of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(cx + k * 24, -71, 7, 4.5, 0, 0, TAU);
-      ctx.fill();
-    }
-    for (const k of [-1, 1]) {
-      const ex = cx + k * 13;
-      if (shut || happy) {
-        ctx.strokeStyle = s.line;
-        ctx.lineWidth = 3.5;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        if (happy) ctx.arc(ex, eyeY + 4, 7.5, Math.PI * 1.1, Math.PI * 1.9);
-        else { ctx.moveTo(ex - 7, eyeY); ctx.lineTo(ex + 7, eyeY); }
-        ctx.stroke();
-        continue;
-      }
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.ellipse(ex, eyeY, 10, 12.5, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#1b1f3a';
-      ctx.beginPath();
-      ctx.arc(ex + (dx / d) * 4.2, eyeY + (dy / d) * 5.5, 5.6, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(ex + (dx / d) * 4.2 - 1.8, eyeY + (dy / d) * 5.5 - 2.2, 1.8, 0, TAU);
-      ctx.fill();
-      if (sad || fierce) {
-        const tilt = sad ? 2.5 : -3.5;
-        ctx.strokeStyle = s.line;
-        ctx.lineWidth = sad ? 3 : 4;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(ex - k * 7, eyeY - 14.5 - tilt);
-        ctx.lineTo(ex + k * 8, eyeY - 14.5 + tilt);
-        ctx.stroke();
-      }
-    }
-    const my = -64;
-    ctx.strokeStyle = s.line;
-    ctx.fillStyle = s.line;
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    if (happy) {
-      ctx.arc(cx, my - 5, 10, 0.08 * Math.PI, 0.92 * Math.PI);
-      ctx.closePath();
-      ctx.fill();
-    } else if (sad) {
-      ctx.arc(cx, my + 7, 8, 1.15 * Math.PI, 1.85 * Math.PI);
-      ctx.stroke();
-    } else if (state.phase === 'rally' && d < 190) {
-      ctx.ellipse(cx, my, 5, 6.5, 0, 0, TAU);
-      ctx.fill();
-    } else {
-      ctx.arc(cx, my - 5, 8, 0.2 * Math.PI, 0.8 * Math.PI);
-      ctx.stroke();
-    }
-  }
-
-  /** Miękka czapka z pomponem. Opada na tył głowy, więc nie udaje, że odbija piłkę. */
-  function drawHat(ctx, f, s, i) {
-    const back = i ? 1 : -1;
-    const flop = Math.max(-1.2, Math.min(1.2, f.hat.value));
-    const tipX = back * 30 + flop * 22;
-    const tipY = -128 + Math.abs(flop) * 9;
-    ctx.save();
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-29, -110);
-    ctx.bezierCurveTo(-24, -140, back * 6 + flop * 6 - 6, -154, tipX, tipY - 8);
-    ctx.quadraticCurveTo(tipX + 2, tipY + 2, tipX - back * 6, tipY + 5);
-    ctx.bezierCurveTo(back * 18 + flop * 6, -134, 26, -126, 29, -110);
-    ctx.closePath();
-    const g = ctx.createLinearGradient(-back * 26, -146, back * 30, -112);
-    g.addColorStop(0, s.hat);
-    g.addColorStop(1, s.hatDark);
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(20,16,44,.45)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#fffaf2';
-    ctx.strokeStyle = 'rgba(60,60,110,.3)';
-    ctx.beginPath();
-    ctx.moveTo(-33, -106);
-    ctx.quadraticCurveTo(0, -124, 33, -106);
-    ctx.quadraticCurveTo(37, -113, 31, -118);
-    ctx.quadraticCurveTo(0, -135, -31, -118);
-    ctx.quadraticCurveTo(-37, -113, -33, -106);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(tipX, tipY, 8.5, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
   function drawBall(ctx, state, time) {
     const { ball } = state;
     const speed = Math.hypot(ball.vx, ball.vy);
@@ -583,7 +368,7 @@ export function createView({ audio, calm }) {
       ctx.globalAlpha = Math.min(1, serveAge / 0.35);
       const pop = Math.min(1, serveAge / 0.3);
       ctx.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop);
-      ctx.strokeStyle = SKINS[state.server].base;
+      ctx.strokeStyle = skins[state.server].base;
       ctx.lineWidth = 4;
       ctx.setLineDash([10, 12]);
       ctx.lineDashOffset = -time * 22;
@@ -634,9 +419,9 @@ export function createView({ audio, calm }) {
         const x = NET.x + (side ? 1 : -1) * (58 + i * 27);
         ctx.beginPath();
         ctx.arc(x, GROUND + 31, 8, 0, TAU);
-        ctx.fillStyle = i < n ? SKINS[side].base : 'rgba(84,104,160,.28)';
+        ctx.fillStyle = i < n ? skins[side].base : 'rgba(84,104,160,.28)';
         ctx.fill();
-        if (i < n) { ctx.lineWidth = 2.5; ctx.strokeStyle = SKINS[side].line; ctx.stroke(); }
+        if (i < n) { ctx.lineWidth = 2.5; ctx.strokeStyle = skins[side].line; ctx.stroke(); }
       }
     });
   }
@@ -664,7 +449,40 @@ export function createView({ audio, calm }) {
   }
 
   function drawNote(ctx) {
-    bigText(ctx, note.text, HOME[note.side], GROUND - 366, { size: 62, color: SKINS[note.side].base, light: SKINS[note.side].light, age: note.t, life: 1.5, room: 600 });
+    bigText(ctx, note.text, HOME[note.side], GROUND - 366, { size: 62, color: skins[note.side].base, light: skins[note.side].light, age: note.t, life: 1.5, room: 600 });
+  }
+
+  /** Powitanie rywala w dymku, od odliczania do pierwszych sekund gry. */
+  function drawHello(ctx, age) {
+    const k = Math.min(1, Math.max(0, age - 0.35) / 0.25);
+    if (k <= 0) return;
+    ctx.save();
+    ctx.font = '700 27px Grandstander, sans-serif';
+    const w = ctx.measureText(rival.hello).width + 46;
+    const x = Math.min(HOME[1] + 74, WORLD.w - 12 - w);
+    const y = GROUND - 236;
+    ctx.translate(HOME[1] + 60, y + 74);
+    ctx.scale(0.7 + 0.3 * k * (2.2 - 1.2 * k), 0.7 + 0.3 * k * (2.2 - 1.2 * k));
+    ctx.translate(-HOME[1] - 60, -y - 74);
+    ctx.globalAlpha = k;
+    ctx.fillStyle = '#fffdf8';
+    ctx.shadowColor = 'rgba(8,11,36,.45)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, 56, 24);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.beginPath(); // ogonek
+    ctx.moveTo(HOME[1] + 94, y + 48);
+    ctx.quadraticCurveTo(HOME[1] + 86, y + 69, HOME[1] + 58, y + 78);
+    ctx.quadraticCurveTo(HOME[1] + 106, y + 78, HOME[1] + 128, y + 48);
+    ctx.fill();
+    ctx.fillStyle = '#1b2a4a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(rival.hello, x + w / 2, y + 31);
+    ctx.restore();
   }
 
   return { resize, event, draw, look };

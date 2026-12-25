@@ -8,5 +8,14 @@
     { "buttons": ["up"], "label": "skok (przytrzymaj, by skoczyć wyżej)" }
   ],
   "touch": { "pad": ["left", "right"], "buttons": ["up"] },
+  "rivals": [
+    { "id": "kluska", "name": "Kluska", "about": "Dopiero się uczy. Dobra na rozgrzewkę.", "hello": "Ojej, to już?", "wins": "Wygrywam? Naprawdę?", "loses": "Fajnie było! Jeszcze raz?" },
+    { "id": "babcia", "name": "Babcia Lobcia", "about": "Nie skacze, za to posyła piłkę tam, gdzie cię nie ma.", "hello": "Chodź, chodź, nie gryzę.", "wins": "Trzeba było zjeść dokładkę.", "loses": "No proszę. Masz tu pieroga." },
+    { "id": "cwaniak", "name": "Cwaniak", "about": "Lubi kiwać: skacze jak do ścięcia, a piłka spada tuż za siatką.", "hello": "Patrz uważnie. Albo nie.", "wins": "Siatka tu, piłka tam.", "loses": "Księżyc mnie oślepił." },
+    { "id": "mur", "name": "Mur", "about": "Odbiera prawie wszystko. Cierpliwością nie wygrasz, trzeba ścinać.", "hello": "Próbuj.", "wins": "Nic nie przeszło.", "loses": "Przeciek." },
+    { "id": "taran", "name": "Taran", "about": "Ścina wszystko, co leci. Czasem w siatkę.", "hello": "Zaraz będzie głośno.", "wins": "Nawet się nie rozgrzałem.", "loses": "Siatka była za wysoko." },
+    { "id": "halny", "name": "Halny", "about": "Mistrz. Umie to, co wszyscy poprzedni razem.", "hello": "Zapowiadają wiatr.", "wins": "Wiało, co?", "loses": "Cisza po burzy. Dobra robota." }
+  ],
+  "champion": "Od teraz grasz w czapce ze złotym pomponem.",
   "poster": { "seed": 9, "at": 9.05, "w": 520, "x": 375, "y": 396 }
 }

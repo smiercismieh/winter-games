@@ -15,6 +15,7 @@ const server = await createApp({ port: 0, tallyFile: join(out, 'tally.json'), ud
 const url = `http://localhost:${server.port}`;
 const gameId = process.argv[2] ?? server.games.at(-1).id;
 const many = (server.games.find((g) => g.id === gameId)?.players?.max ?? 2) > 2; // gra dla więcej niż dwóch osób
+const rivals = server.games.find((g) => g.id === gameId)?.rivals; // solo z rywalami zamiast poziomów bota
 const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
 const errors = [];
 const log = (msg) => console.log(`  ok  ${msg}`);
@@ -46,6 +47,48 @@ const autopilot = (page, level) => page.evaluate(async ({ id, level }) => {
   app.input.read = () => (app.play ? bot(app.play.session.match.state, app.play.slot, memory) : 0);
 }, { id: gameId, level });
 
+/** Wygrana z pierwszym rywalem odsłania drugiego, a postęp zostaje po odświeżeniu strony. */
+async function rivalScenario(page) {
+  const solo = () => page.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /solo/.test(x.textContent)).focus());
+  const locked = () => page.evaluate(() => [...document.querySelectorAll('.card')].filter((c) => c.disabled).length);
+  await solo();
+  await page.keyboard.press('Enter');
+  assert.match(await focused(page), new RegExp(rivals[0].name));
+  assert.equal(await locked(), rivals.length - 1);
+  await page.keyboard.press('ArrowRight');
+  assert.match(await focused(page), new RegExp(rivals[0].name), 'zakrytego rywala nie da się wybrać');
+  await page.keyboard.press('Enter');
+  await status(page, 'playing');
+  await autopilot(page, 2);
+  await page.evaluate(() => { window.__app.play.session.match.state.score = [10, 0]; }); // siatkówka: do wygranej jeden punkt
+  await page.waitForFunction(() => window.__app.play?.showResult, null, { timeout: 120000 });
+  await page.waitForTimeout(300);
+  await shot(page, '15-rywal-wynik');
+  assert.match(await focused(page), /Następny rywal/);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.card');
+  await page.waitForTimeout(400);
+  await shot(page, '16-rywale');
+  await page.reload();
+  await page.waitForFunction(() => window.__app?.attract);
+  await solo();
+  await page.keyboard.press('Enter');
+  assert.match(await focused(page), new RegExp(rivals[1].name), 'po odświeżeniu czeka drugi rywal');
+  assert.equal(await locked(), rivals.length - 2);
+  await page.keyboard.press('Enter');
+  await status(page, 'countdown');
+  await page.waitForTimeout(1200);
+  await shot(page, '17-rywal-start');
+  assert.equal(await page.evaluate(() => document.querySelector('.side.right .name').textContent), rivals[1].name);
+  await status(page, 'playing');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#overlay .btn');
+  await page.evaluate(() => [...document.querySelectorAll('#overlay .btn')].at(-1).focus());
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#hub:not([hidden])');
+  log('rywale po kolei i zapamiętany postęp');
+}
+
 async function gameScenario() {
   const a = await open('Maciek', { viewport: { width: 1440, height: 900 } });
   await a.reload();
@@ -56,8 +99,9 @@ async function gameScenario() {
 
   // Solo, sama klawiatura
   await a.keyboard.press('Enter');
+  await a.waitForTimeout(400);
   await shot(a, '02-poziom');
-  await a.keyboard.press('ArrowDown');
+  if (!rivals) await a.keyboard.press('ArrowDown');
   await a.keyboard.press('Enter');
   await status(a, 'countdown');
   await a.waitForTimeout(700);
@@ -75,6 +119,7 @@ async function gameScenario() {
   await a.keyboard.press('Enter');
   await a.waitForSelector('#hub:not([hidden])');
   log('menu i solo z klawiatury');
+  if (rivals) await rivalScenario(a);
 
   // Dwie osoby na jednej klawiaturze: każda steruje swoją postacią
   await a.evaluate(() => [...document.querySelectorAll('#actions .btn')].find((x) => /klawiatura/.test(x.textContent)).focus());
@@ -213,7 +258,7 @@ async function gameScenario() {
   await c.waitForTimeout(1200);
   await shot(c, '12-telefon-menu');
   await c.getByRole('button', { name: /solo/ }).tap();
-  await c.getByRole('button', { name: /Łatw/ }).tap();
+  await c.getByRole('button', { name: rivals ? rivals[0].name : /Łatw/ }).tap();
   await status(c, 'playing');
   await c.waitForTimeout(600);
   await shot(c, '13-telefon-gra');

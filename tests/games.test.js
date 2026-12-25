@@ -121,6 +121,28 @@ for (const game of discoverGames(ROOT)) {
     }
   });
 
+  if (game.rivals) {
+    test(`${game.id}: rywale są opisani, a każdy następny jest mocniejszy`, (t) => {
+      const ids = game.rivals.map((r) => r.id);
+      assert.equal(new Set(ids).size, ids.length);
+      for (const r of game.rivals) for (const key of ['name', 'about', 'hello', 'wins', 'loses']) assert.ok(r[key], `${r.id}: ${key}`);
+      assert.ok(game.champion, 'game.json: champion');
+      const report = [];
+      for (let i = 1; i < ids.length; i++) {
+        let won = 0;
+        for (let seed = 0; seed < 30; seed++) {
+          const side = seed % 2;
+          const { s } = playBots(seed, side ? [ids[i - 1], ids[i]] : [ids[i], ids[i - 1]]);
+          assert.notEqual(s.winner, null, `${ids[i]} z ${ids[i - 1]}: mecz bez końca`);
+          if (s.winner === side) won++;
+        }
+        report.push(`${ids[i]} ${won}/30`);
+        assert.ok(won >= 19, `${ids[i]} wygrał z ${ids[i - 1]} tylko ${won}/30`);
+      }
+      t.diagnostic(`wygrane z poprzednikiem: ${report.join(', ')}`);
+    });
+  }
+
   test(`${game.id}: po wygranej można dalej liczyć kroki, a wynik stoi`, () => {
     const { s } = playBots(3, [2, ...Array(max - 1).fill(0)]);
     const before = clone([s.score, s.winner]);

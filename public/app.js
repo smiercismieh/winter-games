@@ -60,7 +60,34 @@ const app = {
   ask: store.get('name') ? null : 'name', // okno otwarte przez gracza: name | solo | duo | net | install
   short: null, // długość turnieju wybrana w oknie przed startem
   attract: null,
+  lastRival: null, // z kim był ostatni mecz, jeśli rywal wciąż jest do pokonania
 };
+
+// ---------- rywale: gra z polem rivals w game.json ----------
+
+/** Najlepszy wynik z każdym pokonanym rywalem: { kluska: [11, 6], … }. Zapisane w przeglądarce, osobno dla każdej gry. */
+function beaten(game) {
+  try { return JSON.parse(store.get(`rivals.${game.id}`)) ?? {}; } catch { return {}; }
+}
+
+/** Który rywal jest następny do pokonania. Równe liczbie rywali, gdy pokonani są wszyscy. */
+function nextRival(game) {
+  const done = beaten(game);
+  const i = game.rivals.findIndex((r) => !done[r.id]);
+  return i < 0 ? game.rivals.length : i;
+}
+
+const isChampion = (game) => !!game.rivals && nextRival(game) === game.rivals.length;
+
+/** Zapisuje wygraną. Zwraca true, gdy właśnie padł ostatni z rywali. */
+function beatRival(game, rival, [mine, theirs]) {
+  const was = isChampion(game);
+  const done = beaten(game);
+  const best = done[rival.id];
+  if (!best || mine - theirs > best[0] - best[1]) done[rival.id] = [mine, theirs];
+  store.set(`rivals.${game.id}`, JSON.stringify(done));
+  return !was && isChampion(game);
+}
 
 /** Inne osoby, które są teraz w pokoju. */
 const others = () => app.lobby.players.filter((p, i) => p?.online && i !== app.lobby.seat);
@@ -102,7 +129,7 @@ async function startAttract() {
   try {
     const { sim, client, bot } = await loadGame(game.id);
     if (app.play || app.selected !== game) return;
-    const view = client.createView({ audio: silentAudio, calm });
+    const view = client.createView({ audio: silentAudio, calm, champion: isChampion(game) });
     const drivers = Array.from({ length: playersOf(game).max }, (_, i) => botDriver(bot, i, 1));
     const session = new LocalSession({ sim, seed: newSeed(), onEvent: (e) => view.event(e), drivers });
     session.match.count = 1;
@@ -116,7 +143,7 @@ async function startAttract() {
 
 // ---------- rozgrywka ----------
 
-/** bots: poziom botów na wolnych miejscach albo null (bez botów). cup: trwający turniej w grze na jednym urządzeniu. */
+/** bots: poziom botów na wolnych miejscach, id rywala (rivals w game.json) albo null (bez botów). cup: trwający turniej w grze na jednym urządzeniu. */
 async function beginPlay({ mode, game, bots = null, slot = 0, players = 2, n = 0, id = null, short = false, cup = null }) {
   app.ask = null;
   app.short = null;
@@ -135,9 +162,10 @@ async function beginPlay({ mode, game, bots = null, slot = 0, players = 2, n = 0
   }
   if (mode === 'net' && !inMatch()) return;
   app.attract = null;
-  const view = mod.client.createView({ audio, calm });
+  const rival = (!cup && game.rivals?.find((r) => r.id === bots)) || null;
+  const view = mod.client.createView({ audio, calm, rival, champion: mode !== 'net' && isChampion(game) });
   const onEvent = (e) => view.event(e);
-  const play = { mode, game, bots, slot, id, cup, view, shownCount: null, overAt: 0, lastStatus: null };
+  const play = { mode, game, bots, rival, slot, id, cup, view, shownCount: null, overAt: 0, lastStatus: null };
   if (mode === 'net') {
     play.session = new NetSession({ sim: mod.sim, slot, players, n, send: (m) => conn.fast(m), onEvent });
   } else {
@@ -152,6 +180,7 @@ async function beginPlay({ mode, game, bots = null, slot = 0, players = 2, n = 0
   play.players = players;
   play.score = Array(players).fill(0);
   app.play = play;
+  if (rival) app.lastRival = rival.id;
   // Pierwsza gra turnieju czeka, aż wszyscy przeczytają zasady. Zasady następnych są przy tabeli wyników.
   play.intro = cupOf(play)?.at === 0 && !(mode === 'net' && app.lobby.match?.started);
   if (play.intro && mode !== 'net') play.session.pause();
@@ -239,6 +268,7 @@ function names() {
     return Array.from({ length: p.players }, (_, i) => slots?.[i]?.name ?? p.names?.[i] ?? `Gracz ${i + 1}`);
   }
   const mine = store.get('name') || 'Gracz 1';
+  if (p.rival) return [mine, p.rival.name];
   if (!isParty(p.game)) return [mine, p.mode === 'solo' ? `Bot (${LEVELS[p.bots].toLowerCase()})` : 'Gracz 2'];
   const humans = p.mode === 'duo' ? [mine, 'Gracz 2'] : [mine];
   return [...humans, ...BOT_NAMES].slice(0, p.players);
@@ -308,6 +338,10 @@ function updateHud(p, now) {
     p.lastStatus = status;
     p.overAt = status === 'over' ? now : 0;
     if (status === 'over' && p.cup) p.cup = scoreCup(p.cup, score, p.session.info.winner);
+    if (status === 'over' && p.rival && p.session.info.winner === 0) {
+      p.crowned = beatRival(p.game, p.rival, score);
+      app.lastRival = null; // na kartach czeka już następny
+    }
     render();
   }
   // Chwila na radość, zanim wynik zasłoni ekran
@@ -483,11 +517,41 @@ function currentDialog() {
   if (over) {
     if (cup) return { ...result, acts: [['Następna gra', () => nextLocal(p)], ['Wróć do menu', leavePlay]] };
     const again = () => beginPlay({ mode: p.mode, game: p.game, bots: p.bots });
+    if (p.rival) return rivalResult(p, result, winner === 0, again);
     const change = p.bots !== null && ['Zmień poziom', () => { endPlay(); app.ask = p.mode; render(); }];
     const title = !isParty(p.game) && p.mode === 'solo' && winner === 1 ? 'Tym razem bot' : result.title;
     return { ...result, title, acts: [['Jeszcze raz', again], change, ['Wróć do menu', leavePlay]].filter(Boolean) };
   }
   return status === 'paused' ? pauseDialog(null) : null;
+}
+
+/** Po wygranej z rywalem droga prowadzi do kart, na których odsłania się następny. */
+function rivalResult(p, result, won, again) {
+  const pick = () => { endPlay(); app.ask = 'solo'; render(); };
+  const more = won && !isChampion(p.game);
+  const acts = [['Jeszcze raz', again], [more ? 'Następny rywal' : 'Inny rywal', pick], ['Wróć do menu', leavePlay]];
+  if (more) acts.unshift(acts.splice(1, 1)[0]);
+  return {
+    ...result, title: p.crowned ? 'Mistrz pokonany!' : won ? result.title : `Tym razem ${p.rival.name}`,
+    text: `${p.rival.name}: „${won ? p.rival.loses : p.rival.wins}”`, note: p.crowned ? p.game.champion : null, acts,
+  };
+}
+
+/** Karty rywali. Zakryty jest każdy, kto czeka za jeszcze niepokonanym. */
+function rivalDialog(game) {
+  const done = beaten(game);
+  const next = nextRival(game);
+  const last = game.rivals.findIndex((r) => r.id === app.lastRival);
+  return {
+    title: 'Wybierz rywala', plain: true, esc: closeAsk, focus: last >= 0 ? last : Math.min(next, game.rivals.length - 1),
+    cards: game.rivals.map((r, i) => ({
+      name: i > next ? '?' : r.name, about: r.about, hidden: i > next,
+      mark: done[r.id] ? done[r.id].join(' : ') : i === next ? 'do pokonania' : '',
+      draw: (canvas) => loadGame(game.id).then(({ client }) => client.drawPortrait(canvas, r.id, { hidden: i > next })).catch(console.error),
+      run: () => { audio.ui(); beginPlay({ mode: 'solo', game, bots: r.id }); },
+    })),
+    acts: [['Wróć', closeAsk]],
+  };
 }
 
 /** Przycisk „dalej” w grze po sieci: ruszamy, gdy wcisną go wszyscy. */
@@ -555,6 +619,7 @@ function inviteDialog() {
 function botDialog(mode) {
   const game = app.selected;
   const party = isParty(game);
+  if (mode === 'solo' && game.rivals) return rivalDialog(game);
   if (game === CUP && app.short === null) {
     const pick = (short) => { audio.ui(); app.short = short; if (mode === 'net' && others().length + 1 >= MAX_SEATS) run(null); else render(); };
     return { title: 'Turniej', text: 'Jak długo gramy?', acts: [['Krótki: trzy gry', () => pick(true)], ['Długi: wszystkie gry', () => pick(false)]], plain: true, esc: closeAsk };
@@ -587,11 +652,11 @@ let dialog = null;
 let dialogKey = '';
 function renderDialog() {
   dialog = currentDialog();
-  const key = dialog ? JSON.stringify([dialog.title, dialog.text, dialog.result, dialog.table, !!dialog.input, dialog.acts.map((a) => [a[0], !a[1]])]) : '';
+  const key = dialog ? JSON.stringify([dialog.title, dialog.text, dialog.result, dialog.table, !!dialog.input, dialog.cards?.map((c) => [c.name, c.mark]), dialog.acts.map((a) => [a[0], !a[1]])]) : '';
   const box = $('#overlay');
   if (key === dialogKey) return;
   const sameTitle = dialog && box.dataset.title === dialog.title;
-  const focused = sameTitle ? [...box.querySelectorAll('.btn')].indexOf(document.activeElement) : -1;
+  const focused = sameTitle ? [...box.querySelectorAll('.btn, .card')].indexOf(document.activeElement) : -1;
   dialogKey = key;
   $('#hub').inert = !!dialog;
   box.classList.toggle('low', !!dialog?.low);
@@ -609,11 +674,21 @@ function renderDialog() {
     b.disabled = !run;
     return b;
   });
+  const about = dialog.cards && h('p', { class: 'about' });
+  const cards = (dialog.cards ?? []).map((c) => {
+    const canvas = h('canvas', { width: 220, height: 264, 'aria-hidden': 'true' });
+    c.draw(canvas);
+    const pick = (e) => e.currentTarget.focus({ preventScroll: true });
+    return h('button', { class: 'card', type: 'button', 'data-row': 'cards', disabled: c.hidden, 'aria-label': c.hidden ? 'Zakryty rywal' : `${c.name}, ${c.mark}`, onclick: tap(c.name, c.run), onfocus: () => { about.textContent = c.about; }, onmouseenter: pick },
+      canvas, h('span', { class: 'who' }, c.name), h('span', { class: 'mark' }, c.mark));
+  });
   const field = dialog.input && h('input', { id: 'field', value: dialog.input.value, maxLength: 14, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done' });
-  const card = h('form', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title', onsubmit: (e) => { e.preventDefault(); if (dialog.input) dialog.acts[0][1](); } },
+  const card = h('form', { class: `dialog${dialog.cards ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title', onsubmit: (e) => { e.preventDefault(); if (dialog.input) dialog.acts[0][1](); } },
     h('h3', { id: 'dlg-title' }, dialog.title),
     dialog.result && h('div', { class: 'result' }, dialog.result.join(' : ')),
     dialog.table && h('div', { class: 'table' }, ...dialog.table.map((r) => h('div', { style: `--c:var(--p${r.i + 1})` }, h('span', { class: 'who' }, r.name), r.extra !== undefined && h('span', { class: 'extra' }, r.extra), h('b', {}, String(r.score))))),
+    dialog.cards && h('div', { class: 'cards' }, ...cards),
+    about,
     dialog.text && h('p', {}, dialog.text),
     dialog.list && h('ol', {}, ...dialog.list.map((x) => h('li', {}, x))),
     dialog.note && h('p', { class: 'net' }, dialog.note),
@@ -623,8 +698,9 @@ function renderDialog() {
   box.dataset.title = dialog.title;
   box.hidden = false;
   if (field) { field.focus(); field.select(); return; }
-  const wanted = acts[focused >= 0 ? focused : dialog.focus ?? 0];
-  (wanted && !wanted.disabled ? wanted : acts.find((a) => !a.disabled))?.focus();
+  const all = [...cards, ...acts];
+  const wanted = all[focused >= 0 ? focused : dialog.focus ?? 0];
+  (wanted && !wanted.disabled ? wanted : all.find((a) => !a.disabled))?.focus();
 }
 
 function saveName() {
@@ -659,13 +735,14 @@ function toggleFullscreen() {
 
 // ---------- pomocnicze ----------
 
+/** Na telefonie i tablecie pierwsze dotknięcie przycisku włącza pełny ekran, jeśli system na to pozwala. */
+const tap = (label, run) => () => {
+  if (isTouch && !/ekran|menu/i.test(label)) enterFullscreen().catch(() => {});
+  run();
+};
+
 function button(label, run, primary = false) {
-  // Na telefonie i tablecie pierwsze dotknięcie przycisku włącza pełny ekran, jeśli system na to pozwala.
-  const onclick = () => {
-    if (isTouch && !/ekran|menu/i.test(label)) enterFullscreen().catch(() => {});
-    run();
-  };
-  return h('button', { class: `btn${primary ? ' primary' : ''}`, type: 'button', onclick }, label);
+  return h('button', { class: `btn${primary ? ' primary' : ''}`, type: 'button', onclick: tap(label, run) }, label);
 }
 
 function focusFirst(root) {

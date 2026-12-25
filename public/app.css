@@ -185,6 +185,20 @@ kbd {
 .low .dialog { width: min(720px, 100%); padding: 15px 24px 19px; }
 .low .dialog h3 { font-size: clamp(20px, 2.4vw, 27px); }
 .low .dialog .acts { margin-top: 12px; grid-template-columns: 1fr 1fr; }
+.dialog.wide { width: min(980px, 100%); }
+.cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+.card {
+  display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 10px 6px 9px; border: 0; border-radius: 20px;
+  background: rgba(255, 255, 255, .09); color: #fff; font-weight: 700; font-size: 18px; line-height: 1.15; transition: background-color .15s;
+}
+.card canvas { display: block; width: 100%; max-width: 124px; transform-origin: 50% 100%; transition: transform .25s cubic-bezier(.2, 1.6, .4, 1); }
+.card .who { display: grid; place-items: center; min-height: 2.3em; }
+.card .mark { min-height: 1.3em; color: var(--gold); font-size: 15px; }
+.card:focus { background: rgba(255, 255, 255, .2); outline: 3.5px solid var(--gold); outline-offset: 2px; }
+.card:focus canvas { transform: scale(1.09); }
+.card:disabled { cursor: default; color: #8d9acb; background: rgba(255, 255, 255, .04); }
+.dialog .about { min-height: 1.45em; margin-top: 16px; font-size: 19px; color: #fff; }
+.wide .acts { justify-content: center; }
 .table { display: grid; gap: 7px; margin-top: 16px; }
 .table > div { display: flex; align-items: center; gap: 12px; padding: 9px 16px 6px; border-radius: 13px; background: rgba(255, 255, 255, .09); font-size: 19px; }
 .table > div:first-child { background: linear-gradient(90deg, var(--c), rgba(255, 255, 255, .12)); }
@@ -232,6 +246,7 @@ html.swipe.bar-visible, html.swipe.bar-visible body[data-screen=game], html.swip
   .room { grid-row: 1; }
   #games { flex-wrap: wrap; }
   .tile { flex-basis: 28%; }
+  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* Laptop z paskami przeglądarki */
 @media (max-height: 780px) and (min-width: 821px) {
@@ -259,6 +274,7 @@ html.swipe.bar-visible, html.swipe.bar-visible body[data-screen=game], html.swip
   .tile[aria-current=true] { transform: translateY(-4px) scale(1.05); }
   #game-title { display: none; } /* tytuł jest już na zaznaczonej karcie */
   .bank-in { grid-template-columns: minmax(0, 1.4fr) minmax(250px, 1fr); }
+  .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .room { grid-row: auto; }
   .tally { font-size: 40px; }
   .seats { column-gap: 10px; }
@@ -276,6 +292,14 @@ html.swipe.bar-visible, html.swipe.bar-visible body[data-screen=game], html.swip
   .join strong { font-size: 17px; white-space: nowrap; }
   .side .name { font-size: 16px; }
   .dialog { padding: 20px 26px 24px; }
+  .dialog.wide { padding: 14px 18px 16px; }
+  .wide h3 { font-size: 23px; }
+  .cards { gap: 8px; margin-top: 9px; }
+  .card { padding: 6px 4px 5px; border-radius: 15px; font-size: 14px; }
+  .card canvas { max-width: 78px; }
+  .card .mark { font-size: 12.5px; }
+  .dialog .about { margin-top: 9px; font-size: 15px; }
+  .wide .acts { margin-top: 9px; }
   .dialog .result { font-size: 50px; margin-top: 4px; }
   .dialog .acts { margin-top: 14px; gap: 11px; }
   .dialog .acts.many { grid-template-columns: 1fr 1fr; }

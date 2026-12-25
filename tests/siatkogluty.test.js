@@ -1,6 +1,7 @@
 // Fizyka odbicia: na ziemi liczy się tylko miejsce trafienia, a w wyskoku także ruch gluta.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { bot, createBotMemory } from '../games/siatkogluty/bot.js';
 import { BLOB, BALL_R, GROUND, HIT_V, NET, WORLD, create, step } from '../games/siatkogluty/sim.js';
 import { BTN } from '../shared/constants.js';
 
@@ -58,4 +59,33 @@ test('siatkogluty: przy samej siatce też można ściąć', () => {
   for (let i = 0; i < 20; i++) step(s, [BTN.right, 0]);
   assert.equal(s.blobs[0].vx, 0);
   assert.ok(s.blobs[0].push > 0.95, `napór przy siatce: ${s.blobs[0].push}`);
+});
+
+/** Jak rywal gra przeciwko średniemu botowi: udział ścięć i kiwek w odbiciach, długość wymian. */
+function styleOf(id) {
+  const count = { hits: 0, smash: 0, drop: 0, points: 0 };
+  for (let seed = 0; seed < 6; seed++) {
+    const s = create(seed);
+    const memory = [createBotMemory(seed + 5, id), createBotMemory(seed + 50, 1)];
+    for (let i = 0; i < 36000 && s.winner === null; i++) {
+      for (const e of step(s, memory.map((m, k) => bot(s, k, m)))) {
+        if (e.type === 'point') count.points++;
+        if (e.type !== 'hit' || e.k !== 0) continue;
+        count.hits++;
+        if (e.f > 0.35) count.smash++;
+        if (e.f < -0.25) count.drop++;
+      }
+    }
+  }
+  return { smash: count.smash / count.hits, drop: count.drop / count.hits, rally: count.hits / count.points };
+}
+
+test('siatkogluty: każdy rywal gra po swojemu', (t) => {
+  const style = Object.fromEntries(['kluska', 'babcia', 'cwaniak', 'mur', 'taran', 'halny'].map((id) => [id, styleOf(id)]));
+  t.diagnostic(Object.entries(style).map(([id, q]) => `${id}: ścięcia ${Math.round(q.smash * 100)}%, kiwki ${Math.round(q.drop * 100)}%, odbić na punkt ${q.rally.toFixed(1)}`).join('; '));
+  assert.equal(style.kluska.smash + style.babcia.smash, 0, 'Kluska i Babcia nie atakują z wyskoku');
+  assert.ok(style.cwaniak.drop > 0.08, 'Cwaniak kiwa');
+  assert.ok(style.taran.smash > 0.4, 'Taran ścina');
+  assert.ok(style.mur.rally > style.taran.rally * 1.5, 'Mur przeciąga wymiany');
+  assert.ok(style.halny.smash > 0.2 && style.halny.drop > 0, 'Halny umie jedno i drugie');
 });

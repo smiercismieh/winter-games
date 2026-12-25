@@ -1,6 +1,7 @@
 /**
  * Menu obsługiwane klawiaturą: strzałki (lub WASD) przenoszą zaznaczenie na najbliższy element
- * w danym kierunku, Enter i spacja klikają, Esc cofa.
+ * w danym kierunku, Enter i spacja klikają, Esc cofa. Elementy z tym samym data-row trzymają się razem:
+ * w lewo i w prawo nie da się z nich wyskoczyć do innego rzędu.
  */
 const DIRS = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
@@ -19,7 +20,8 @@ export function setupNav({ scope, onMove }) {
     if (!items.length) return;
     e.preventDefault();
     if (!items.includes(current)) return items[0].focus();
-    const next = nearest(current, items, dir);
+    const { row } = current.dataset;
+    const next = nearest(current, dir[0] && row ? items.filter((el) => el.dataset.row === row) : items, dir);
     if (next) { next.focus(); onMove?.(next); }
   });
 }

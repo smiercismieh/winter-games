@@ -15,7 +15,7 @@ Zanim wymyślisz albo zaczniesz kolejną grę, przeczytaj tę tabelę. Po każdy
 
 | Gra | Ocena użytkownika | Data |
 | --- | --- | --- |
-| Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone). Po zagraniu w sześć pozostałych: „zdecydowanie najlepsza”. Ścięcie i kiwka (25.12.2026) czekają na ocenę | 24-25.12.2026 |
+| Siatkogluty | Elegancka, ale efekty specjalne strasznie waliły po oczach (potem przyciszone). Po zagraniu w sześć pozostałych: „zdecydowanie najlepsza”. Ścięcie i kiwka oraz rywale w trybie solo (25.12.2026) czekają na ocenę | 24-25.12.2026 |
 | Łap karpia | Śmieszny, ale na raz | 24.12.2026 |
 | Łyżwy | „Kojarzę ten typ gierki z pracy, ale jakoś nie mój klimat” | 25.12.2026 |
 | Bombki, Kraksa, Śnieżna bitwa, Kulig | Nie przypadły do gustu: „za dużo zasad, wolę prostotę jak w siatkówce” | 24.12.2026 |
@@ -31,7 +31,7 @@ Co z tego wynika:
 
 ## Wymagania dla każdej gry
 
-1. **Trzy tryby:** we dwoje po LAN, solo z botem (łatwy, średni, trudny) i dwie osoby na jednej klawiaturze. HUB daje je za darmo, jeśli gra spełnia kontrakt.
+1. **Trzy tryby:** we dwoje po LAN, solo z botem (łatwy, średni, trudny albo rywale po kolei) i dwie osoby na jednej klawiaturze. HUB daje je za darmo, jeśli gra spełnia kontrakt.
 2. **Najpierw klawiatura.** Wszystko, także menu, da się zrobić bez myszy. Mysz działa w menu, ale żadna gra nie może jej wymagać.
 3. **Komputer przede wszystkim** (Mac i Windows; Chrome, Safari, Edge, Firefox). Telefon w poziomie to miły dodatek: wystarczy pole `touch` w `game.json`.
 4. **Dotyk bez gestów systemowych.** Podwójne stuknięcie nie powiększa, a przytrzymanie nic nie zaznacza ani nie otwiera menu. Załatwia to silnik (`core/gestures.js` i początek `app.css`), a pilnuje `npm run e2e`. Nowa gra ma używać przycisków z `game.json`; jeśli dokłada własne elementy DOM, umieszcza je w `#game` i sprawdza oba gesty.
@@ -70,6 +70,12 @@ tools/    test w dwóch prawdziwych przeglądarkach i plakaty gier
 Wzorzec do naśladowania: `games/siatkogluty/`. Niczego nie trzeba nigdzie rejestrować.
 
 **`game.json`**: `title`, `description` (zasady w 1-3 krótkich zdaniach), `order`, `players` (jeśli więcej niż dwie osoby), `accent` (kontrast z bielą min. 4,5:1), `keys` (podpowiedzi), `touch` (`pad`, `buttons`), `poster` (kadr plakatu do menu, opis w `tools/poster.js`).
+
+**Rywale** (nieobowiązkowe, dla gry na dwie osoby): pole `rivals` w `game.json` zamienia w trybie solo trzy poziomy na przeciwników pokonywanych po kolei. HUB sam robi karty, sylwetki, zapis postępu i napisy po meczu. Wzór: `games/siatkogluty/`.
+- `rivals`: lista `{ id, name, about, hello, wins, loses }` od najłatwiejszego (co robi, powitanie, co mówi po wygranej i po porażce), `champion`: zdanie o nagrodzie za pokonanie wszystkich
+- `createBotMemory(seed, id)` przyjmuje też `id` rywala. Rywale mają różnić się stylem, a nie tylko siłą, i każdy następny ma wygrywać z poprzednim (pilnuje test)
+- `createView` dostaje `rival` (cały wpis albo `null`) i `champion`, a `client.js` eksportuje `drawPortrait(canvas, id, { hidden })`. Rywal może mieć własne kolory, bo gra tylko na jednym urządzeniu
+- Poziomy 0-2 zostają: używa ich turniej, pokaz w menu i testy
 
 **`poster.jpg`**: karta gry w menu. Robi ją `npm run poster -- <id>` ze zbliżeniem na postacie; pasek nazwy zasłania dolną ćwiartkę, więc akcja ma być wyżej.
 
@@ -140,7 +146,7 @@ Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie o
 Przedstawione użytkownikowi 25.12.2026. Po kolei, każdy oddany do zagrania osobno:
 
 1. Ścięcie i kiwka zależne od ruchu gluta: zrobione, czeka na ocenę.
-2. Rywale z charakterem w trybie solo, każdy z innym stylem gry, aż do mistrza.
+2. Rywale z charakterem w trybie solo, każdy z innym stylem gry, aż do mistrza: zrobione, czeka na ocenę.
 3. Historia pojedynków z bratem: bilans, najdłuższa wymiana, seria, rewanż jednym klawiszem.
 4. Inne boiska o innym tempie, te same zasady. Na końcu.
 
