@@ -8,10 +8,15 @@ import { discoverGames } from '../server/games.js';
 const game = { stages: [{}, {}, {}], garage: [{ price: 0 }, { price: 600 }, { price: 5000 }] };
 
 test('kariera: świeży, uszkodzony i podrobiony zapis zaczyna od pierwszego auta i pierwszej trasy', () => {
-  const fresh = { cash: 0, cars: [0], car: 0, places: [0, 0, 0] };
+  const fresh = { cash: 0, cars: [0], car: 0, pace: 0, places: [0, 0, 0] };
   for (const raw of [null, '', '{', 'null', '[]', '7', '{"cash":-5,"cars":[9,"x",-1],"car":2,"places":["a",-1,2.5,1]}']) assert.deepEqual(readCareer(raw, game), fresh, String(raw));
-  const saved = { cash: 40, cars: [0, 1], car: 1, places: [2, 5, 0] };
+  const saved = { cash: 40, cars: [0, 1], car: 1, pace: 0, places: [2, 5, 0] };
   assert.deepEqual(readCareer(JSON.stringify(saved), game), saved);
+  // Trzy tempa rywali: bez zapisu środkowe, a gra bez garażu też ma karierę
+  const hills = { stages: [{}, {}], paces: ['a', 'b', 'c'] };
+  assert.deepEqual(readCareer(null, hills), { cash: 0, cars: [0], car: 0, pace: 1, places: [0, 0] });
+  assert.equal(readCareer('{"pace":2}', hills).pace, 2);
+  assert.equal(readCareer('{"pace":3}', hills).pace, 1);
 });
 
 test('kariera: podium otwiera następną trasę, a zapamiętane jest najlepsze miejsce', () => {
@@ -40,24 +45,24 @@ test('kariera: auto kupuje się raz, i tylko za własne pieniądze', () => {
 });
 
 // Cała kariera zagrana botem: da się ją przejść, a na lepsze auta wystarcza z nagród
-for (const g of discoverGames(ROOT).filter((x) => x.garage)) {
+for (const g of discoverGames(ROOT).filter((x) => x.stages)) {
   test(`${g.id}: karierę da się przejść`, async (t) => {
     const sim = await import(join(ROOT, 'games', g.id, 'sim.js'));
     const { bot, createBotMemory } = await import(join(ROOT, 'games', g.id, 'bot.js'));
     const report = [];
     for (const level of [1, 2]) {
-      let c = readCareer(null, g);
+      let c = { ...readCareer(null, g), pace: level - 1 };
       let races = 0;
       const tries = Array(g.stages.length).fill(0);
       while (!isMaster(c)) {
         const stage = openStage(c);
         assert.ok(++races < 150, `poziom ${level} utknął na trasie ${g.stages[stage].name}: ${tries}`);
         tries[stage]++;
-        const s = sim.create(races * 31 + level, 1, { stage, car: c.car });
+        const s = sim.create(races * 31 + level, 1, { stage, car: g.garage ? c.car : null, career: true, pace: c.pace });
         const memory = createBotMemory(races, level);
         while (s.winner === null) sim.step(s, [bot(s, 0, memory)]);
         c = finishRace(c, stage, g.field - s.score[0], !!s.secret).career;
-        for (let i = g.garage.length - 1; i > c.car; i--) { const next = takeCar(c, g, i); if (next) { c = next; break; } }
+        for (let i = (g.garage?.length ?? 1) - 1; i > c.car; i--) { const next = takeCar(c, g, i); if (next) { c = next; break; } }
       }
       report.push(`poziom ${level}: ${races} wyścigów (${tries.join(' ')})`);
     }

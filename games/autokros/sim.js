@@ -27,8 +27,10 @@ const EQUAL = { top: 8.1, power: 0.09, grip: 1.04 };
  * Najsłabszy i najlepszy z tłumu w zwykłym wyścigu, jako część możliwości równego auta. Tłum steruje płynnie i zna najszybszą linię,
  * więc człowiek ze strzałkami potrzebuje takiego zapasu, żeby przebijać się do czołówki. Pilnuje tego tests/autokros.test.js.
  */
-const CROWD = [0.54, 0.73];
-/** Kariera: na dalszych trasach rywale jeżdżą lepiej i mają lepsze auta, ale zawsze słabsze od najlepszego, które da się kupić. */
+const CROWD = [0.6, 0.81];
+/** To samo w karierze, zależnie od wybranego tempa rywali: najsłabszy, najlepszy i o ile obaj są lepsi na każdej następnej trasie. */
+const PACES = [[0.55, 0.715, 0.002, 0.003], [0.58, 0.775, 0.003, 0.004], [0.61, 0.8, 0.004, 0.006]];
+/** Na dalszych trasach rywale mają też lepsze auta, ale zawsze słabsze od najlepszego, które da się kupić. */
 const RIVALS = [0, 1, 2, 3, 3, 4, 4, 5, 6, 6];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -41,10 +43,10 @@ function random(s) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-/** setup: stage: numer trasy (bez niego losowa), car: numer auta z garażu, czyli wyścig kariery. */
-export function create(seed, players = 2, { stage = null, car = null } = {}) {
+/** setup: stage: numer trasy (bez niego losowa), car: numer auta z garażu, czyli wyścig kariery, pace: tempo rywali w karierze. */
+export function create(seed, players = 2, { stage = null, car = null, pace = 1 } = {}) {
   const s = {
-    seed: seed | 0, m: 0, e: car ?? -1, t: 0, score: Array(players).fill(0), winner: null, first: 0, lead: 0, done: 0, secret: 0,
+    seed: seed | 0, m: 0, e: car ?? -1, h: pace, t: 0, score: Array(players).fill(0), winner: null, first: 0, lead: 0, done: 0, secret: 0,
     laps: Array(players).fill(-1), since: Array(players).fill(0), best: Array(players).fill(0), cars: [],
   };
   const drawn = Math.floor(random(s) * TRACK_IDS.length);
@@ -80,7 +82,8 @@ function specOf(s, k) {
 
 function skillOf(s, k) {
   const n = s.score.length;
-  const [low, high] = s.e < 0 ? CROWD : [0.55 + 0.002 * Math.min(5, s.m), 0.715 + 0.003 * Math.min(5, s.m)];
+  const [weak, best, up, more] = PACES[s.h];
+  const [low, high] = s.e < 0 ? CROWD : [weak + up * s.m, best + more * s.m];
   const at = (k - n) / (FIELD - 1 - n); // 0 to pole position
   const shuffle = ((k * 7 + s.m * 3) % 5) / 5 - 0.4; // czasem ktoś szybszy startuje z tyłu
   return high - (high - low) * clamp(at + shuffle * 0.3, 0, 1);

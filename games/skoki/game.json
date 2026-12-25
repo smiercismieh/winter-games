@@ -1,13 +1,30 @@
 {
   "title": "Skoki",
-  "description": "Wybij się na progu, trzymaj równowagę w locie i wyląduj jak najdalej. Punkt za każdego, kogo przeskoczysz.",
+  "description": "Poczekaj na wiatr, wybij się z progu, połóż się na nartach i wyląduj telemarkiem. Skaczecie po kolei, a sędziowie dają noty.",
   "order": 1.2,
   "accent": "#b0452f",
   "players": { "min": 2, "max": 4 },
+  "field": 20,
+  "points": true,
+  "span": 100,
+  "paces": ["spokojni", "ostrzy", "bezlitośni"],
+  "place": { "nom": "skocznia", "acc": "skocznię", "gen": "skoczni", "ask": "Na której skoczni?" },
   "keys": [
-    { "buttons": ["up"], "label": "wybicie, a nad śniegiem lądowanie" },
-    { "buttons": ["left", "right"], "label": "pochylenie w locie" }
+    { "buttons": ["up", "a"], "label": "start, wybicie i telemark" },
+    { "buttons": ["left", "right"], "label": "pochylenie w locie" },
+    { "buttons": ["down"], "label": "lądowanie na dwie nogi" }
   ],
-  "touch": { "pad": ["left", "right"], "buttons": ["up"] },
-  "poster": { "seed": 3, "at": 9.2, "w": 520, "x": 500, "y": 388 }
+  "touch": { "pad": ["left", "right"], "buttons": ["down", "up"] },
+  "stages": [
+    { "id": "gorlice", "name": "Gorlice K 50", "about": "Skocznia za stodołą, o świcie. W sam raz na pierwszy skok w życiu." },
+    { "id": "szczyrk", "name": "Szczyrk K 70", "about": "Słońce, mróz i długi zeskok. Tu już trzeba położyć się na nartach." },
+    { "id": "lahti", "name": "Lahti K 90", "about": "Fiński zmierzch, który trwa pół dnia. Wiatr lubi się tu zmieniać." },
+    { "id": "zakopane", "name": "Zakopane K 125", "about": "Noc, reflektory i pełne trybuny. Tutaj niosą kibice." },
+    { "id": "innsbruck", "name": "Innsbruck K 120", "about": "Z progu widać całe miasto. Krótki wybieg nie wybacza zbyt dalekich skoków." },
+    { "id": "bischofshofen", "name": "Bischofshofen K 125", "about": "Finał czterech skoczni w sypiącym śniegu." },
+    { "id": "planica", "name": "Planica K 200", "about": "Mamut. Osiem sekund w powietrzu, jeśli starczy ci nerwów." },
+    { "id": "magura", "name": "Magura K 230", "about": "Największa skocznia świata stoi pod Gorlicami. Nad progiem świeci zorza." }
+  ],
+  "champion": "Kryształowa Kula jest twoja, a pod Magurą stawiają ci już pomnik ze śniegu.",
+  "poster": { "seed": 3, "at": 10.4, "stage": 7, "w": 470, "x": 420, "y": 398 }
 }

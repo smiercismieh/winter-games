@@ -50,6 +50,9 @@ test('trójbój: stałe konkurencje, a przegrany dostaje procent wyniku zwycięz
   // Zwycięzca z równym wynikiem i tak jest lepszy, a zero do zera nie psuje rachunku
   assert.deepEqual(scoreCup(newCup(TRIO, games, 2), [7, 7], 1).gain, [95, 100]);
   assert.deepEqual(scoreCup(newCup(TRIO, games, 2), [0, 0], 0).gain, [100, 0]);
+  // Skoki: jeden punkt noty to jeden punkt trójboju
+  assert.deepEqual(scoreCup(newCup(TRIO, games, 2), [312.5, 340.1], 1, 100).gain, [72, 100]);
+  assert.deepEqual(scoreCup(newCup(TRIO, games, 2), [90, 340], 1, 100).gain, [0, 100]);
 });
 
 test('menu: główne tytuły z trójbojem, a starsze gry i turniej za kaflem Arcade', () => {

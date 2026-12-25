@@ -119,7 +119,7 @@ async function careerScenario(page) {
     const { sim } = session;
     const { bot, createBotMemory } = await import(`/games/${id}/bot.js`);
     const race = (seed, limit = Infinity) => {
-      const s = sim.create(seed, 1, { stage: 0, car: 0 });
+      const s = sim.create(seed, 1, { stage: 0, car: 0, career: true });
       const memory = createBotMemory(seed, 2);
       let t = 0;
       while (s.winner === null && t < limit) { sim.step(s, [bot(s, 0, memory)]); t++; }
@@ -155,19 +155,21 @@ async function careerScenario(page) {
   assert.equal(await locked(), stages.length - 2);
   await page.waitForTimeout(400);
   await shot(page, '16-kariera');
-  await page.keyboard.press('ArrowDown');
-  assert.match(await focused(page), /Garaż/);
-  await page.keyboard.press('Enter');
-  assert.match(await focused(page), new RegExp(garage[0].name));
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(400);
-  await shot(page, '17-garaz');
-  assert.match(await focused(page), new RegExp(`${garage[1].name}jedziesz`), 'nagroda za wygraną starcza na drugie auto');
-  await page.keyboard.press('Escape');
+  if (garage) {
+    await page.keyboard.press('ArrowDown');
+    assert.match(await focused(page), /Garaż/);
+    await page.keyboard.press('Enter');
+    assert.match(await focused(page), new RegExp(garage[0].name));
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+    await shot(page, '17-garaz');
+    assert.match(await focused(page), new RegExp(`${garage[1].name}jedziesz`), 'nagroda za wygraną starcza na drugie auto');
+    await page.keyboard.press('Escape');
+  }
   await page.keyboard.press('Escape');
   assert.match(await focused(page), /solo/);
-  log('kariera: podium, następna trasa, garaż i zapamiętany postęp');
+  log(`kariera: podium, następna trasa${garage ? ', garaż' : ''} i zapamiętany postęp`);
 }
 
 /** Kafel Arcade: Enter otwiera półkę, Esc wraca. */

@@ -1,8 +1,10 @@
-// Kariera w grze z trasami i garażem (pola stages i garage w game.json). Same liczby, bez ekranu:
-// miejsce na podium otwiera następną trasę, a nagrody idą na lepsze auta.
+// Kariera w grze z trasami (pole stages w game.json). Same liczby, bez ekranu:
+// miejsce na podium otwiera następną trasę, a gdy gra ma garaż (garage), nagrody idą na lepsze auta.
 
 /** Tyle miejsc otwiera następną trasę. */
 export const PODIUM = 3;
+/** Domyślne tempo rywali: środkowe z trzech (pole paces w game.json). */
+const USUAL = 1;
 /** Premia za tajną skrytkę. */
 export const SECRET = 300;
 const PRIZES = [1000, 700, 500, 380, 310, 260, 220, 190, 160, 130];
@@ -16,11 +18,12 @@ export function readCareer(raw, game) {
   let saved = {};
   try { saved = JSON.parse(raw) ?? {}; } catch { /* uszkodzony zapis */ }
   const whole = (x, max) => Number.isInteger(x) && x >= 0 && x <= max;
-  const cars = [0, ...(Array.isArray(saved.cars) ? saved.cars : []).filter((x) => whole(x, game.garage.length - 1))];
+  const cars = [0, ...(Array.isArray(saved.cars) ? saved.cars : []).filter((x) => whole(x, (game.garage?.length ?? 1) - 1))];
   return {
     cash: whole(saved.cash, 1e7) ? saved.cash : 0,
     cars: [...new Set(cars)],
     car: cars.includes(saved.car) ? saved.car : 0,
+    pace: whole(saved.pace, (game.paces?.length ?? 1) - 1) ? saved.pace : game.paces ? USUAL : 0, // tempo rywali
     places: game.stages.map((_, i) => (whole(saved.places?.[i], 99) ? saved.places[i] : 0)), // najlepsze miejsce, 0: jeszcze bez startu
   };
 }

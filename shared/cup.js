@@ -55,13 +55,20 @@ export const placesOf = (score, winner) => score.map((x, i) => (i === winner ? 0
 export const isFinal = (cup) => cup.at === cup.games.length - 1;
 export const cupOver = (cup) => isFinal(cup) && cup.gain !== null;
 
-/** Trójbój: zwycięzca dostaje 100 punktów, a przegrany tyle, jaki procent jego wyniku uzbierał. */
-const shareOf = (score, winner) => score.map((x, i) => (i === winner ? 100 : Math.min(95, Math.round((100 * x) / Math.max(1, score[winner])))));
+/**
+ * Trójbój: zwycięzca dostaje 100 punktów, a przegrany tyle, jaki procent jego wyniku uzbierał.
+ * Gdy wyniki z natury są blisko siebie (noty w skokach), gra podaje span: różnicę, przy której przegrany nie dostaje nic.
+ */
+const shareOf = (score, winner, span) => score.map((x, i) => {
+  if (i === winner) return 100;
+  const part = span ? 1 - (score[winner] - x) / span : x / Math.max(1, score[winner]);
+  return Math.max(0, Math.min(95, Math.round(100 * part)));
+});
 
-/** Dopisuje wynik skończonej gry. */
-export function scoreCup(cup, score, winner) {
+/** Dopisuje wynik skończonej gry. span: pole z jej game.json. */
+export function scoreCup(cup, score, winner, span = 0) {
   const prizes = POINTS[score.length];
-  const gain = cup.kind === TRIO.id ? shareOf(score, winner) : placesOf(score, winner).map((p) => prizes[p] * (isFinal(cup) ? 2 : 1));
+  const gain = cup.kind === TRIO.id ? shareOf(score, winner, span) : placesOf(score, winner).map((p) => prizes[p] * (isFinal(cup) ? 2 : 1));
   return { ...cup, gain, points: cup.points.map((p, i) => p + gain[i]) };
 }
 

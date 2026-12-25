@@ -299,52 +299,66 @@ export function ribbon(ctx, points, width, colors) {
 /** Kolor #rrggbb jako [r, g, b] od 0 do 1, np. do świateł. */
 export const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
+const letters = new Map(); // gotowe litery dużych napisów, najdawniej używane wypadają pierwsze
+
+/** Jedna litera w trzech warstwach jedna pod drugą: poświata, ciemny obrys, wypełnienie. px to rozmiar pisma w pikselach płótna. */
+function letter(ch, px, color, light) {
+  const key = `${ch}|${px}|${color}|${light}`;
+  const old = letters.get(key);
+  if (old) { letters.delete(key); letters.set(key, old); return old; }
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d');
+  const font = `900 ${px}px Grandstander, sans-serif`;
+  g.font = font;
+  const w = Math.ceil(g.measureText(ch).width + px * 0.7);
+  const h = Math.ceil(px * 1.9);
+  canvas.width = w;
+  canvas.height = h * 3;
+  Object.assign(g, { font, textAlign: 'center', textBaseline: 'middle', lineJoin: 'round', strokeStyle: color });
+  for (const [width, a] of [[0.56, 0.16], [0.42, 0.28]]) { g.globalAlpha = a; g.lineWidth = px * width; g.strokeText(ch, w / 2, h / 2); }
+  g.globalAlpha = 1;
+  g.strokeStyle = '#141d3d'; g.lineWidth = px * 0.26; g.strokeText(ch, w / 2, h * 1.5 + px * 0.05);
+  const fill = g.createLinearGradient(0, h * 2.5 - px * 0.42, 0, h * 2.5 + px * 0.42);
+  fill.addColorStop(0, '#ffffff'); fill.addColorStop(0.45, light); fill.addColorStop(1, color);
+  g.fillStyle = fill; g.fillText(ch, w / 2, h * 2.5);
+  const made = { canvas, w, h };
+  if (document.fonts && !document.fonts.check(font)) return made; // krój jeszcze się wczytuje, więc nie zapamiętujemy zastępczego
+  letters.set(key, made);
+  if (letters.size > 200) letters.delete(letters.keys().next().value);
+  return made;
+}
+
 /** Duży napis na środku: litery wskakują po kolei, mają ciemny obrys i kolorową łunę. age i life w sekundach. */
-export function bigText(ctx, text, x, y, { size = 64, color = '#ffd257', light = '#fff3c9', age = 9, life = 0, room = 980 } = {}) {
+export function bigText(ctx, text, x, y, { size = 64, color = '#ffd257', light = '#fff3c9', age = 9, life = 0, room = 980, warm = false } = {}) {
   ctx.save();
   ctx.font = `900 ${size}px Grandstander, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  const letters = [...text].map((ch) => [ch, ctx.measureText(ch).width]);
-  const total = letters.reduce((sum, [, w]) => sum + w, 0);
+  const row = [...text].map((ch) => [ch, ctx.measureText(ch).width]);
+  const total = row.reduce((sum, [, w]) => sum + w, 0);
   const fit = Math.min(1, room / total);
   const gone = life ? Math.max(0, 1 - (life - age) * 4.5) : 0;
+  const t = ctx.getTransform();
+  const px = Math.min(220, Math.ceil((size * fit * Math.hypot(t.a, t.b)) / 12) * 12);
   ctx.translate(x, y - gone * size * 0.5);
   ctx.scale(fit * (1 + gone * 0.12), fit * (1 + gone * 0.12));
   ctx.globalAlpha = 1 - gone;
   let at = -total / 2;
-  const placed = letters.map(([ch, w], i) => {
+  const placed = row.map(([ch, w], i) => {
     const k = Math.max(0, Math.min(1, (age - i * 0.024) / 0.34));
     const pop = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; // lekko przeskakuje cel i wraca
     at += w;
     return { ch, x: at - w / 2, k, pop };
   });
-  const each = (paint) => {
-    for (const p of placed) {
-      if (p.k <= 0 || p.ch === ' ') continue;
-      ctx.save();
-      ctx.translate(p.x, (1 - p.pop) * size * 0.7);
-      ctx.scale(p.pop, p.pop);
-      paint(p.ch);
-      ctx.restore();
+  // Litery są gotowymi obrazkami. Obrysowywanie ich w każdej klatce zatykało kartę graficzną i gra szarpała przy każdym napisie
+  if (warm) { for (const [ch] of row) if (ch !== ' ') letter(ch, px, color, light); ctx.restore(); return; }
+  const ready = placed.filter((p) => p.k > 0 && p.ch !== ' ').map((p) => ({ ...p, img: letter(p.ch, px, color, light) }));
+  for (const layer of [0, 1, 2]) {
+    for (const { x: lx, pop, img } of ready) {
+      const w = (img.w / px) * size * pop;
+      const h = (img.h / px) * size * pop;
+      ctx.drawImage(img.canvas, 0, layer * img.h, img.w, img.h, lx - w / 2, (1 - pop) * size * 0.7 - h / 2, w, h);
     }
-  };
-  ctx.strokeStyle = color;
-  for (const [w, a] of [[0.56, 0.16], [0.42, 0.28]]) {
-    ctx.globalAlpha = a * (1 - gone);
-    ctx.lineWidth = size * w;
-    each((ch) => ctx.strokeText(ch, 0, 0));
   }
-  ctx.globalAlpha = 1 - gone;
-  ctx.strokeStyle = '#141d3d';
-  ctx.lineWidth = size * 0.26;
-  each((ch) => { ctx.strokeText(ch, 0, size * 0.05); });
-  const fill = ctx.createLinearGradient(0, -size * 0.42, 0, size * 0.42);
-  fill.addColorStop(0, '#ffffff');
-  fill.addColorStop(0.45, light);
-  fill.addColorStop(1, color);
-  ctx.fillStyle = fill;
-  each((ch) => ctx.fillText(ch, 0, 0));
   ctx.restore();
 }

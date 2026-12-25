@@ -12,7 +12,7 @@ import { ARCADE, TRIO } from '../shared/cup.js';
 
 const SIZE = { width: 640, height: 376 };
 /** Który kawałek plakatu widać w pasie trójboju: 0 lewy brzeg, 1 prawy. */
-const TRIO_PARTS = { siatkogluty: 0.25, skoki: 0.36, figle: 0.49 };
+const TRIO_PARTS = { siatkogluty: 0.25, skoki: 0.4, figle: 0.49 };
 
 export async function shoot(browser, port, id, { seed = 1, at = 8, w, x, y, who, stage } = {}, path) {
   const page = await browser.newPage({ viewport: { width: 1360, height: 800 }, deviceScaleFactor: 2 });

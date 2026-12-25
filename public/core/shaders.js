@@ -184,7 +184,21 @@ vec3 dawn(vec2 w) {
   return c + disc(w, vec3(1.9, 1.5, 1.0), vec3(0.62, 0.36, 0.16)) * (1.0 - cover * 0.4);
 }
 
-vec3 backdrop(vec2 w) { return sky == 1 ? dusk(w) : sky == 2 ? polar(w) : sky == 4 ? dawn(w) : day(w); }
+/** Noc nad miastem: granat z gwiazdami, księżyc prześwitujący przez chmury i łuna przy horyzoncie. */
+vec3 night(vec2 w) {
+  float h = clamp((horizon - w.y) / (horizon - view.y), 0.0, 1.0);
+  vec3 c = mix(vec3(0.4, 0.33, 0.46), vec3(0.13, 0.17, 0.4), smoothstep(0.0, 0.3, h));
+  c = mix(c, vec3(0.025, 0.045, 0.17), smoothstep(0.22, 1.0, h));
+  c += stars(w, smoothstep(0.16, 0.56, h));
+  vec2 q = vec2(w.x * 0.0017 + time * 0.007, (w.y - horizon) * 0.0082);
+  float f = fbm(q + 0.6 * fbm(q * 1.8 + 3.0));
+  float cover = smoothstep(0.46, 0.74, f) * smoothstep(0.02, 0.2, h) * smoothstep(1.05, 0.55, h);
+  float near = exp(-length(w - sun.xy) / 300.0) * step(0.01, sun.w);
+  c = mix(c, vec3(0.2, 0.2, 0.38) + vec3(0.52, 0.55, 0.64) * near, cover * 0.72);
+  return c + disc(w, vec3(1.7, 1.66, 1.5), vec3(0.34, 0.4, 0.6) * sun.w) * (1.0 - cover * 0.55);
+}
+
+vec3 backdrop(vec2 w) { return sky == 1 ? dusk(w) : sky == 2 ? polar(w) : sky == 4 ? dawn(w) : sky == 5 ? night(w) : day(w); }
 `;
 
 /** Składa kadr: tło, gra w świetle, mgła przy ziemi, iskry na śniegu, snopy światła. */

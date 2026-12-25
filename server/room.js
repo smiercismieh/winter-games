@@ -416,7 +416,7 @@ export class Room {
       const winner = slots[match.state.winner];
       if (winner.seat !== null) this.tally.add(winner.name);
       if (s.cup) {
-        s.cup = scoreCup(s.cup, match.state.score, match.state.winner);
+        s.cup = scoreCup(s.cup, match.state.score, match.state.winner, this.find(s.game).span);
         const champion = slots[standings(s.cup)[0]];
         if (cupOver(s.cup) && champion.seat !== null) this.tally.add(champion.name, 'cups');
       }

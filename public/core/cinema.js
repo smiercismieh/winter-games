@@ -3,7 +3,7 @@
 import * as shaders from './shaders.js';
 
 const LEVELS = 5;
-const SKY = { dusk: 1, polar: 2, day: 3, dawn: 4 };
+const SKY = { dusk: 1, polar: 2, day: 3, dawn: 4, night: 5 };
 const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /**

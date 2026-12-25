@@ -15,6 +15,8 @@ const GLOW = PLAYER_COLORS.map(rgb);
 const LAMP = [1.35, 0.92, 0.5];
 const FIRE = [1.4, 0.74, 0.28];
 const RACER = 6; // model aut w grze z ludźmi
+/** Napisy z wyścigu. Ich litery powstają podczas odliczania, żeby nic nie szarpnęło w trakcie jazdy. */
+const SAID = [['Ostatnie okrążenie!'], ['Meta!'], ['0123456789', true], [':,', true], ['Jak nowy!', true], ['Z powrotem na drogę', true]];
 const PIXELS = 13.5e6; // tyle pikseli ma najwyżej podłoże trasy
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const turn = (a) => a - TAU * Math.round(a / TAU);
@@ -40,6 +42,7 @@ export function createView({ audio, calm, game }) {
   const looks = Array.from({ length: FIELD }, () => ({ a: null, last: null, speed: 0, brake: 0, slide: 0, beam: 1 }));
   const cams = [0, 1].map(() => ({ x: 0, y: 0, z: 1, lx: 0, ly: 0, on: null }));
   const banners = [null, null];
+  let warmed = 0; // ile napisów ma już gotowe litery
   const flakes = seeded(5);
   const dust = Array.from({ length: 120 }, () => ({ x: flakes(), y: flakes(), z: 0.4 + flakes() ** 2, s: flakes() * TAU }));
   let cam = null;
@@ -542,6 +545,7 @@ export function createView({ audio, calm, game }) {
     }
     // Nazwa trasy podczas odliczania
     if (frame.status === 'countdown' && s.t < 2 && game?.stages) bigText(g, game.stages[s.m].name, v.cx, v.cy + 214, { size: wide ? 60 : 44, room: (v.r - v.l) * 0.8, age: 9 });
+    if (frame.status === 'countdown' && SAID[warmed]) { const [text, small] = SAID[warmed++]; bigText(g, text, v.cx, v.cy, { size: (small ? 42 : 70) * (wide ? 1 : 0.74), room: (v.r - v.l) * 0.86, warm: true }); }
     const b = banners[v.i];
     if (!b) return;
     b.age += frame.dt;

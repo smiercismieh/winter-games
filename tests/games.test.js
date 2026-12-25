@@ -140,15 +140,17 @@ for (const game of discoverGames(ROOT)) {
 
   if (game.stages) {
     test(`${game.id}: każda trasa i każde auto działają`, () => {
-      for (const list of [game.stages, game.garage]) {
+      const garage = game.garage ?? [{ id: '-', name: '-', about: '-', price: 0 }];
+      for (const list of [game.stages, garage]) {
         assert.equal(new Set(list.map((x) => x.id)).size, list.length);
         for (const x of list) assert.ok(x.name && x.about, `${x.id}: nazwa i opis`);
       }
       assert.ok(game.champion && game.field >= max);
-      assert.equal(game.garage[0].price, 0);
-      assert.ok(game.garage.every((c, i) => !i || c.price > game.garage[i - 1].price));
+      assert.ok(!game.paces || game.paces.length === 3, 'tempo rywali: spokojne, zwykłe i ostre');
+      assert.equal(garage[0].price, 0);
+      assert.ok(garage.every((c, i) => !i || c.price > garage[i - 1].price));
       for (const [m] of game.stages.entries()) {
-        const s = sim.create(5, 1, { stage: m, car: Math.min(m, game.garage.length - 1) });
+        const s = sim.create(5, 1, { stage: m, career: true, pace: m % 3, car: game.garage ? Math.min(m, garage.length - 1) : null });
         const memory = createBotMemory(3, 1);
         for (let t = 0; s.winner === null; t++) {
           assert.ok(t < TICK_RATE * 60 * 7, `${game.stages[m].name}: wyścig bez końca`);

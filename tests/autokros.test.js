@@ -15,6 +15,7 @@ const KINDS = {
   'pierwszy raz': { delay: 13, lead: 9, dead: 0.1, hold: 5, cut: 0.2, nerve: 0.78, wobble: 0.28 },
   obyty: { delay: 11, lead: 15, dead: 0.07, hold: 4, cut: 0.6, nerve: 0.9, wobble: 0.16 },
   dobry: { delay: 9, lead: 14, dead: 0.05, hold: 3, cut: 0.95, nerve: 1, wobble: 0.08 },
+  mistrz: { delay: 8, lead: 13, dead: 0.04, hold: 3, cut: 1, nerve: 1.05, wobble: 0.04 },
 };
 
 /** Człowiek ze strzałkami: klawisz jest wciśnięty albo nie, a obraz dociera do niego z opóźnieniem. */
@@ -68,26 +69,26 @@ test('autokros: człowiek ze strzałkami trzyma się drogi i nie jedzie na końc
     assert.ok(off < 0.1, `${kind}: poza drogą ${(off * 100).toFixed(1)}% czasu`);
   }
   t.diagnostic(report.join('; '));
-  assert.ok(middle['pierwszy raz'] <= 17 && middle.obyty <= 11 && middle.dobry <= 5, 'tłum jest za szybki');
+  assert.ok(middle['pierwszy raz'] <= 17 && middle.obyty <= 13 && middle.dobry <= 8, 'tłum jest za szybki');
   assert.ok(middle.dobry < middle.obyty && middle.obyty < middle['pierwszy raz'], 'lepszy kierowca kończy wyżej');
-  assert.ok(middle['pierwszy raz'] >= 7, 'tłum jest za wolny');
+  assert.ok(middle['pierwszy raz'] >= 12 && middle.dobry >= 4, 'tłum jest za wolny');
 });
 
 test('autokros: pierwsza trasa kariery to rozgrzewka, a całą da się przejść w jeden wieczór', (t) => {
   const first = [1, 2, 3, 4, 5, 6, 7].map((seed) => race(seed, ['pierwszy raz'], { stage: 0, car: 0 }).places[0]);
-  assert.ok(median(first) <= 10, `pierwszy wyścig w życiu: ${first}`);
+  assert.ok(median(first) <= 13, `pierwszy wyścig w życiu: ${first}`);
   const report = [];
-  for (const [kind, limit] of [['obyty', 70], ['dobry', 30]]) {
-    let c = readCareer(null, game);
+  for (const [kind, pace, limit] of [['obyty', 0, 60], ['dobry', 0, 20], ['dobry', 1, 45], ['mistrz', 2, 60]]) {
+    let c = { ...readCareer(null, game), pace };
     let races = 0;
     while (!isMaster(c)) {
       const stage = openStage(c);
       assert.ok(++races <= limit, `${kind} utknął na trasie ${game.stages[stage].name}`);
-      const { places, secret } = race(races * 31, [kind], { stage, car: c.car });
+      const { places, secret } = race(races * 31, [kind], { stage, car: c.car, pace });
       c = finishRace(c, stage, places[0], secret).career;
       for (let i = game.garage.length - 1; i > c.car; i--) { const next = takeCar(c, game, i); if (next) { c = next; break; } }
     }
-    report.push(`${kind}: ${races} wyścigów`);
+    report.push(`${kind}, rywale ${game.paces[pace]}: ${races} wyścigów`);
   }
   t.diagnostic(`${report.join(', ')}; pierwszy wyścig nowicjusza: miejsca ${first.sort((a, b) => a - b).join(' ')}`);
 });

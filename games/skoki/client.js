@@ -1,116 +1,144 @@
-// Skoki: kamera, zające, dźwięk i napisy. Skocznię maluje scene.js, zająca hare.js.
+// Skoki: kamera, skoczek, dźwięk i tablica z notami. Krajobraz maluje scene.js, skoczka jumper.js.
 import { Look } from '/core/cinema.js';
 import { NearSnow, Particles, Snowfall, bigText, rgb, ribbon, rounded } from '/core/fx.js';
 import { PLAYER_COLORS } from '/shared/constants.js';
-import { Hare, LIGHT, SHADE, drawBall, drawHare } from './hare.js';
-import { END, GATE, M, POINT_K, angleAt, ground, metres } from './hill.js';
-import { Scenery } from './scene.js';
-import { CRASH, DOWN, FALL, FLY, POSE, READY, RUN, SHOW, WORLD, lane } from './sim.js';
+import { M } from './hill.js';
+import { Jumper, LIGHT, SHADE, drawJumper, ski } from './jumper.js';
+import { SHIFT, Scenery, drawSock, paintCard } from './scene.js';
+import { BEST, CRASH, DOWN, FIELD, FLY, NOTES, PATIENCE, RUN, SIT, WORLD, jumper, needed, rivals, roundsFor, standing, style, totalOf } from './sim.js';
+import { THEMES } from './themes.js';
 
 const TAU = Math.PI * 2;
-const INK = '#2c2444';
+const INK = '#1f1a38';
+const PANEL = 'rgba(16,22,58,.84)';
+const GREEN = '#35e27c';
 const GLOW = PLAYER_COLORS.map(rgb);
-const EYE = [530, 372]; // punkt kadru, w którym kamera trzyma skoczka
-const SUN = [1040, 268];
-const TEACH = 2; // przez tyle pierwszych serii gra podpowiada klawisz
-/** O ile przesunięty jest następny tor, tym mniej, im więcej osób. */
-const SKEW = { 2: [-62, 58], 3: [-46, 44], 4: [-37, 35] };
-const SIZE = 1.22; // zające są większe niż w naturze, żeby było widać każde wychylenie
-const num = (m) => (Number.isInteger(m) ? `${m}` : m.toFixed(1).replace('.', ','));
+const EYE = [500, 392]; // punkt kadru, w którym kamera trzyma skoczka
+const SIZE = 1.24;
+/** Napisy przy skoczku. Ich litery powstają na belce, żeby nic nie szarpnęło w locie. */
+const SAID = [['Idealnie!', true, 40], ['Dobrze', false, 32], ['Za późno', false, 32], ['Za wcześnie', false, 32]];
+const TEACH = 5; // po tylu udanych skokach podpowiedzi klawiszy znikają
+const touch = matchMedia('(pointer: coarse)').matches;
+const num = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = (t) => 1 - (1 - clamp(t, 0, 1)) ** 3;
+const font = (size, weight = 800) => `${weight} ${size}px Grandstander, sans-serif`;
+
+/** Rywale z kariery. Imiona i kraje są zmyślone. */
+const FIELD_NAMES = ['Tauno Hyppönen', 'Jaś Wichura', 'Sepp Schanzer', 'Lojze Letalec', 'Kenji Kaze', 'Odd Vinge', 'Franz Föhn', 'Primož Peron', 'Mika Lumi', 'Staszek Halny', 'Lars Luft', 'Taku Yuki', 'Gregor Gleit', 'Pavel Pták', 'Jędrek Turnia', 'Anže Orel', 'Ville Virta', 'Hans Hang', 'Józek Smrek'];
+
+const memory = {
+  get(key, fallback) { try { return JSON.parse(localStorage.getItem(`gorlicjada.skoki.${key}`)) ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`gorlicjada.skoki.${key}`, JSON.stringify(value)); } catch { /* tryb prywatny: rekord przepada */ } },
+};
 
 export function createView({ audio, calm }) {
   const scenery = new Scenery();
   const fx = new Particles(420);
-  const snow = new Snowfall(0.35, '#fff8f0');
+  const look = new Look();
   const near = new NearSnow(5);
-  const look = new Look({
-    sky: 'dawn', horizon: 440, sun: [SUN[0], SUN[1], 34, 1], ambient: [0.88, 0.84, 0.94], peak: 0.26, bloom: 0.42, threshold: 1, glint: 1.1,
-    beam: [SUN[0], SUN[1], 0.05, 700], beamColor: [1, 0.74, 0.46], shadows: [0.02, 0.004, 0.045], highlights: [0.03, 0.012, -0.012], saturation: 1.12, contrast: 1.06, vignette: 0.32,
-  });
-  const hares = PLAYER_COLORS.map((_, i) => ({ body: new Hare(i), trail: [], ball: 0, spin: 0, sat: 0, note: null, flag: null, tuck: 0, m: RUN }));
-  const eye = { x: GATE + 400, y: 0, z: 1 };
+  let snow = new Snowfall(0.35);
+  const crew = PLAYER_COLORS.map((_, i) => ({ body: new Jumper(i), trail: [], sat: 0, spin: 0, m: SIT, gear: null }));
+  const eye = { x: 0, y: 0, z: 1 };
   let cam = null;
-  let round = 0;
+  let turn = ''; // który to skok: seria i kolejka
+  let since = 0; // czas od początku tego skoku
+  let noted = 0; // czas od pokazania not
   let joy = 0;
   let flag = 0;
-  let since = 0; // czas od zmiany fazy
-  let phase = '';
-  let wind = 0;
-  let hiss = 0;
   let murmur = 0;
-  let record = null;
+  let note = null; // napis nad skoczkiem
+  let warmed = 0; // ile napisów ma już gotowe litery
+  let painted = 0; // ile obrazków na trybuny jest już gotowych
   let champion = null;
   let victory = 0;
+  let learned = memory.get('learned', 0);
+  let record = null;
+  let beaten = null;
+  let before = null; // miejsce w konkursie przed tym skokiem
+  let field = null; // rywale z kariery
+  const fans = PLAYER_COLORS.map(() => 9); // kto kibicuje: czas od zatrąbienia
+
+  function setup(s) {
+    scenery.setup(s.m);
+    const theme = THEMES[s.m];
+    Object.assign(look, new Look({ horizon: 440, threshold: 1, glint: 1, contrast: 1.06, vignette: 0.32, ...theme.film, sun: [...theme.film.sun], beam: [...(theme.film.beam ?? [0, 0, 0, 1])] }));
+    snow = new Snowfall(theme.flakes, '#fbfaff');
+    if (cam) snow.resize(cam);
+    record = memory.get('records', {})[scenery.hill.id] ?? null;
+    field = null;
+    painted = 0;
+  }
 
   function resize(next) {
     cam = next;
+    painted = warmed = 0;
     scenery.resize(cam);
     snow.resize(cam);
   }
 
   const screen = (x, y) => [EYE[0] + (x - eye.x) * eye.z, EYE[1] + (y - eye.y) * eye.z];
-  const pan = (x) => Math.max(-1, Math.min(1, ((x - eye.x) * eye.z) / 500));
-  const offset = (s, i) => { const k = lane(s, i) + 0.5; const [a, b] = SKEW[s.players.length]; return [a * k, b * k]; };
-  const say = (i, text, color = LIGHT[i], size = 34) => { hares[i].note = { text, color, size, age: 0 }; };
-  let shift = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  const pan = (x) => clamp(((x - eye.x) * eye.z) / 500, -1, 1);
 
   function event(e) {
-    const h = hares[e.k];
-    const [ox, oy] = shift[e.k] ?? [0, 0];
+    const [x, y] = [(e.x ?? 0) + SHIFT[0], (e.y ?? 0) + SHIFT[1]];
     switch (e.type) {
       case 'go':
         flag = 0.001;
-        audio.tone({ freq: 740, to: 740, dur: 0.28, type: 'triangle', gain: 0.16 });
-        audio.noise({ freq: 900, dur: 0.3, gain: 0.1, attack: 0.05, type: 'lowpass' });
+        audio.tone({ freq: 880, to: 880, dur: 0.22, type: 'triangle', gain: 0.14 });
+        audio.noise({ freq: 700, dur: 0.35, gain: 0.12, attack: 0.05, type: 'lowpass', delay: 0.08 });
+        break;
+      case 'push':
+        audio.noise({ freq: 420, dur: 0.12, gain: 0.12, type: 'lowpass' });
         break;
       case 'kick': {
-        h.body.squash.v += 6 * e.q + 2;
         const good = e.q > 0.85;
-        say(e.k, good ? 'Idealnie!' : e.q > 0.5 ? 'Dobrze' : e.late ? 'Za późno' : 'Za wcześnie', good ? '#fff3b8' : '#ffffff', good ? 38 : 30);
-        fx.burst(8 + e.q * 16, { x: ox, y: oy - 4, angle: -2.6, spread: 1.4, speed: 260, g: 420, size: 6, life: 0.7, colors: ['#ffffff', '#fff0e0', LIGHT[e.k]] });
-        audio.noise({ freq: 520, dur: 0.18, gain: 0.12 + e.q * 0.2, type: 'lowpass', pan: pan(e.x) });
-        audio.tone({ freq: 170, to: 330, dur: 0.16, type: 'triangle', gain: 0.1 + e.q * 0.16, pan: pan(e.x) });
-        if (good) [784, 1175].forEach((f, i) => audio.bell(f, i * 0.07, 0.09, 0.5));
+        note = { said: good ? 0 : e.q > 0.5 ? 1 : e.late < 5 ? 2 : 3, age: 0 };
+        fx.burst(6 + e.q * 12, { x, y: y - 4, angle: -2.7, spread: 1.2, speed: 260, g: 420, size: 6, life: 0.7, colors: ['#ffffff', '#eef0ff'] });
+        audio.noise({ freq: 480, dur: 0.18, gain: 0.12 + e.q * 0.2, type: 'lowpass', pan: pan(e.x) });
+        audio.tone({ freq: 150, to: 300, dur: 0.15, type: 'triangle', gain: 0.08 + e.q * 0.14, pan: pan(e.x) });
+        if (good) [784, 1175].forEach((f, i) => audio.bell(f, i * 0.07, 0.07, 0.5));
         break;
       }
       case 'pose':
-        audio.noise({ freq: 1500, dur: 0.16, gain: 0.07, attack: 0.04, pan: pan(e.x) });
+        audio.noise({ freq: 1300, dur: 0.18, gain: 0.07, attack: 0.05, pan: pan(e.x) });
         break;
       case 'tumble':
-        audio.tone({ freq: 720, to: 240, dur: 0.6, type: 'triangle', gain: 0.12, pan: pan(e.x) });
+        audio.tone({ freq: 620, to: 200, dur: 0.7, type: 'triangle', gain: 0.1, pan: pan(e.x) });
+        gasp();
         break;
-      case 'land':
-        h.body.squash.v -= 9;
-        h.flag = { x: e.x, m: e.m, age: 0 };
-        joy = Math.max(joy, Math.min(1, 0.35 + (e.m - 90) / 60));
-        fx.burst(22, { x: e.x + ox, y: e.y + oy, angle: angleAt(e.x) - 0.5, spread: 1.5, speed: 380, g: 620, size: 7, life: 0.8, colors: ['#ffffff', '#ffeede', '#dfe2fa'] });
-        audio.noise({ freq: 380, dur: 0.22, gain: 0.32, type: 'lowpass', pan: pan(e.x) });
-        audio.tone({ freq: 120, to: 60, dur: 0.16, gain: 0.3, pan: pan(e.x) });
-        audio.noise({ freq: 2400, dur: 0.6, gain: 0.07, attack: 0.05, pan: pan(e.x) });
-        cheer(Math.min(1, Math.max(0.15, (e.m - 70) / 65)));
+      case 'land': {
+        const { k } = scenery.hill;
+        joy = clamp(0.3 + (e.m - k * 0.8) / (k * 0.4), 0.15, 1);
+        fx.burst(20, { x, y, angle: scenery.hill.angle(e.x) - 0.5, spread: 1.3, speed: 420, g: 620, size: 7, life: 0.8, colors: ['#ffffff', '#f2f3ff', '#dfe2fa'] });
+        for (const [d, g] of e.both ? [[0, 0.34]] : [[0, 0.24], [0.07, 0.2]]) { // telemark klapie dwa razy
+          audio.noise({ freq: 340, dur: 0.16, gain: g, type: 'lowpass', delay: d, pan: pan(e.x) });
+          audio.tone({ freq: 125, to: 62, dur: 0.13, gain: g, delay: d, pan: pan(e.x) });
+        }
+        cheer(joy);
         break;
-      case 'crash':
-        h.ball = 14;
-        look.jolt(0.2);
-        fx.burst(30, { x: e.x + ox, y: e.y + oy, spread: 2.6, speed: 420, g: 700, size: 9, life: 0.9, colors: ['#ffffff', '#ffeede', '#dfe2fa'] });
-        audio.noise({ freq: 300, dur: 0.35, gain: 0.4, type: 'lowpass', pan: pan(e.x) });
-        audio.tone({ freq: 210, to: 70, dur: 0.3, type: 'triangle', gain: 0.24, pan: pan(e.x) });
-        audio.noise({ freq: 520, q: 1.4, dur: 0.8, gain: 0.08, attack: 0.15, delay: 0.1 }); // „uuu” z trybun
+      }
+      case 'crash': {
+        const h = crew[e.k];
+        h.gear = [1, -1].map((side) => ({ x, y: y - 14, vx: 420 + side * 90, vy: -260 - side * 70, r: 0.2, vr: side * 7 }));
+        look.jolt(0.16);
+        fx.burst(34, { x, y, spread: 2.4, angle: scenery.hill.angle(e.x) - 0.7, speed: 480, g: 700, size: 10, life: 0.9, colors: ['#ffffff', '#eef0ff', '#dfe2fa'] });
+        audio.noise({ freq: 280, dur: 0.35, gain: 0.38, type: 'lowpass', pan: pan(e.x) });
+        audio.tone({ freq: 190, to: 66, dur: 0.3, type: 'triangle', gain: 0.22, pan: pan(e.x) });
+        gasp();
         break;
-      case 'record':
-        record = { m: e.m, k: e.k, age: 0 };
+      }
+      case 'marks':
+        for (let i = 0; i < 5; i++) audio.tone({ freq: 540 + i * 36, dur: 0.06, type: 'triangle', gain: 0.07, delay: 0.55 + i * 0.12 });
         break;
-      case 'point':
-        if (e.k >= 0) { joy = 1; [523, 659, 784].forEach((f, i) => audio.bell(f, 0.05 + i * 0.09, 0.13)); }
+      case 'horn':
+        fans[e.k] = 0;
+        joy = Math.max(joy, 0.45);
+        [[233, 0], [311, 0.06]].forEach(([f, d]) => audio.tone({ freq: f * (1 + e.k * 0.06), to: f * (1.01 + e.k * 0.06), dur: 0.34, type: 'sawtooth', gain: 0.03, delay: d, attack: 0.04 }));
         break;
       case 'win':
         champion = e.k;
         victory = 0;
-        // Hejnał na trąbki
-        [[392, 0], [523, 1], [659, 2], [784, 3], [659, 4.5], [784, 5.5], [1046, 7]].forEach(([f, b]) => {
-          audio.tone({ freq: f, dur: 0.24, type: 'sawtooth', gain: 0.05, delay: 0.5 + b * 0.16, attack: 0.02 });
-          audio.bell(f, 0.5 + b * 0.16, 0.11, 0.7);
-        });
         break;
       default:
     }
@@ -118,455 +146,614 @@ export function createView({ audio, calm }) {
 
   /** Trybuny: szum oklasków i trąbki, tym głośniej, im dalej. */
   function cheer(k) {
-    audio.noise({ freq: 1100, q: 0.5, dur: 1.4, gain: 0.05 + 0.1 * k, attack: 0.12 });
-    audio.noise({ freq: 640, q: 1.2, dur: 1.1, gain: 0.04 + 0.08 * k, attack: 0.2 });
-    if (k > 0.6) [[233, 0], [311, 0.05], [233, 0.42], [311, 0.47]].forEach(([f, d]) => audio.tone({ freq: f, to: f * 1.01, dur: 0.32, type: 'sawtooth', gain: 0.022, delay: 0.15 + d, attack: 0.04 }));
+    audio.noise({ freq: 1100, q: 0.5, dur: 1.6, gain: 0.05 + 0.1 * k, attack: 0.12 });
+    audio.noise({ freq: 640, q: 1.2, dur: 1.2, gain: 0.04 + 0.08 * k, attack: 0.2 });
+    if (k > 0.6) [[233, 0], [311, 0.05], [233, 0.42], [311, 0.47], [233, 0.7], [311, 0.75]].forEach(([f, d]) => audio.tone({ freq: f, to: f * 1.01, dur: 0.3, type: 'sawtooth', gain: 0.02, delay: 0.15 + d, attack: 0.04 }));
   }
+  const gasp = () => audio.noise({ freq: 520, q: 1.4, dur: 0.9, gain: 0.09, attack: 0.15 });
 
   // ---------- kamera ----------
 
-  /** Za kim jedzie kamera: za sobą, a przy wspólnej klawiaturze i w pokazie za środkiem grupy. */
-  function aim(s, frame) {
-    const mean = (list, k) => list.reduce((a, p) => a + p[k], 0) / list.length;
-    const own = frame.slot === null || frame.hub ? null : s.players[frame.slot];
-    const group = frame.slot === null && !frame.hub ? s.players.slice(0, 2) : s.players;
-    const flying = group.filter((p) => p.m <= FLY);
-    const crew = flying.length ? flying : group;
-    const pick = (k) => (own ? own[k] * 0.78 + mean(own.m <= FLY ? crew : [own], k) * 0.22 : mean(crew, k));
-    let [x, y] = [pick('x'), pick('y')];
-    let z = 0.98;
-    if (s.phase === 'gate') { x += 330; y += 150; z = 0.95; } else if (x < 0) {
-      // Na rozbiegu próg musi być w kadrze od początku
-      const k = Math.max(0, Math.min(1, x / GATE));
-      x += 330 * k + 90 * (1 - k); y += 150 * k + 40 * (1 - k); z = 0.95;
-    } else {
-      const h = Math.max(0, ground(x) - y);
-      x += 90; y += 40 + h * 0.28; z = 0.98 - Math.min(0.16, h / 1500);
-      if (!flying.length) { x += s.phase === 'show' ? -90 : 40; y -= s.phase === 'show' ? 120 + s.players.length * 14 : 30; z = 1.02; } // pod tabelą z wynikami
+  function aim(s, p) {
+    const { hill } = scenery;
+    if (p.m === SIT) return { x: p.x + 330, y: p.y + 190, z: 0.92 };
+    if (p.m === RUN) { // na rozbiegu próg zawczasu wjeżdża w kadr
+      const k = clamp(p.x / hill.gate, 0, 1);
+      return { x: p.x + 170 + 160 * k, y: p.y + 60 + 130 * k, z: 0.92 };
     }
-    if (champion !== null) { const p = s.players[champion]; x = p.x + 110; y = p.y - 96; z = 1.32; }
-    return { x, y, z };
+    if (p.m === FLY) {
+      const h = Math.max(0, hill.ground(p.x) - p.y);
+      return { x: p.x + 150, y: p.y + 24 + h * 0.36, z: 0.95 - Math.min(0.2, h / 1100) };
+    }
+    if (champion !== null) return { x: p.x + 90, y: p.y - 90, z: 1.16 };
+    return { x: p.x + 130, y: p.y - 74, z: 1 };
   }
 
-  function moveCamera(s, frame) {
-    const goal = aim(s, frame);
-    if (s.round !== round) {
-      round = s.round;
+  function moveCamera(s, p, frame) {
+    const goal = aim(s, p);
+    const id = `${s.id}/${s.round}/${s.at}`;
+    if (id !== turn) {
+      turn = id;
+      since = 0;
       Object.assign(eye, goal);
-      for (const h of hares) { h.trail = []; h.ball = 0; h.spin = 0; h.sat = 0; h.flag = null; h.note = null; h.body.scarf = null; h.m = RUN; }
+      Object.assign(crew[jumper(s)], { trail: [], sat: 0, spin: 0, m: SIT, gear: null });
+      crew[jumper(s)].body.set('sit');
+      note = null;
+      warmed = 0;
       flag = 0;
-      record = null;
+      beaten = null;
+      before = s.e && s.jumps[0].length ? standing(s) : null;
       return;
     }
-    const k = 1 - Math.exp(-frame.dt * (champion !== null ? 1.8 : s.phase === 'jump' ? 9 : 3));
+    const k = 1 - Math.exp(-frame.dt * (p.m === SIT || p.m >= DOWN ? 3.4 : 10));
     eye.x += (goal.x - eye.x) * k;
     eye.y += (goal.y - eye.y) * k;
-    eye.z += (goal.z - eye.z) * (1 - Math.exp(-frame.dt * 2.4));
+    eye.z += (goal.z - eye.z) * (1 - Math.exp(-frame.dt * 2.2));
   }
 
   // ---------- klatka ----------
 
   function draw(ctx, s, frame) {
     const { dt, time, ui } = frame;
-    if (phase !== s.phase) { phase = s.phase; since = 0; }
+    if (scenery.index !== s.m) setup(s);
+    const { hill, theme } = scenery;
+    const who = jumper(s);
+    const p = s.players[who];
     since += dt;
-    wind = s.wind;
-    shift = s.players.map((_, i) => offset(s, i));
-    moveCamera(s, frame);
+    moveCamera(s, p, frame);
+    const showing = s.phase === 'notes' && !!s.last;
+    noted = showing ? (noted || (NOTES - s.timer) / 60) + dt : 0;
+    if (showing && !frame.hub && noted < 0.2) remember(s, frame);
     if (flag > 0) flag = Math.min(1, flag + dt * 6);
+    if (champion !== null && s.winner === null) champion = null;
     if (champion !== null) party(s, dt);
-    joy = Math.max(champion !== null ? 0.8 : 0, joy - dt * 0.4);
+    joy = Math.max(champion !== null ? 0.7 : 0, joy - dt * 0.32);
     const view = {
       ...eye, left: eye.x + (cam.left - EYE[0]) / eye.z, right: eye.x + (cam.right - EYE[0]) / eye.z,
       top: eye.y + (cam.top - EYE[1]) / eye.z, bottom: eye.y + (cam.bottom - EYE[1]) / eye.z,
     };
-    const rise = Math.max(0, Math.min(1, (eye.y - ground(GATE)) / (ground(END) - ground(GATE))));
-    look.horizon = 440 - rise * 34;
-    look.sun[1] = SUN[1] - rise * 34;
-    look.beam[1] = look.sun[1];
-    look.light(SUN[0], look.sun[1], 1150, [1.25, 0.82, 0.5], 0.42);
-    s.players.forEach((p, i) => { const [x, y] = screen(p.x + shift[i][0], p.y + shift[i][1] - 40); look.light(x, y, 150, GLOW[i], 0.16); });
+    // Im niżej zjeżdżamy, tym wyżej stoją góry i słońce nad horyzontem
+    const rise = clamp((eye.y - scenery.high) / (scenery.low - scenery.high), 0, 1);
+    look.horizon = 440 - rise * 40;
+    look.sun[1] = theme.film.sun[1] - rise * 34;
+    if (theme.film.beam) look.beam[1] = look.sun[1];
+    const [jx, jy] = screen(p.x + SHIFT[0], p.y + SHIFT[1] - 40);
+    look.light(jx, jy, 230, [1, 0.98, 0.94], theme.lamps ? 0.26 : 0.1); // skoczka zawsze dobrze widać
+    look.light(jx, jy, 120, GLOW[who], 0.1);
+    if (theme.film.sun[3]) look.light(look.sun[0], look.sun[1], 1150, ...theme.glow);
+    scenery.light(look, view, screen);
 
-    if (!cam.film) fallbackSky(ctx);
+    if (!cam.film) fallbackSky(ctx, theme);
     scenery.drawFar(ctx, view);
-
-    const skew = SKEW[s.players.length];
-    const lanes = s.players.length;
+    const lead = target(s, who);
     ctx.save();
     ctx.translate(EYE[0], EYE[1]);
     ctx.scale(eye.z, eye.z);
     ctx.translate(-eye.x, -eye.y);
-    scenery.drawBehind(ctx, view, s, time, joy);
-    scenery.drawHill(ctx, view, { skew, lanes, best: s.best?.m });
-    scenery.drawInrun(ctx, view, { skew, lanes, flag, time });
-    const order = s.players.map((_, i) => i).sort((a, b) => lane(s, a) - lane(s, b));
-    for (const i of order) drawMarks(ctx, s, i, frame);
-    for (const i of order) drawJumper(ctx, s, i, frame);
+    if (p.m === SIT && painted < 18) scenery.warm(ctx, painted++);
+    scenery.drawBehind(ctx, view, time, joy);
+    scenery.drawHill(ctx, view, {
+      lead: lead && lead <= hill.hs * 1.2 && lead >= hill.k * 0.4 ? lead : null, record: record?.d,
+      flags: frame.hub ? [] : s.jumps.flatMap((list, i) => (i !== who && list.length && !list.at(-1)[2] ? [[list.at(-1)[0], PLAYER_COLORS[i]]] : [])),
+    });
+    if (view.left < 0) drawSock(ctx, -9 * M, hill.ground(-9 * M) - 6, s.wind, time);
+    scenery.drawInrun(ctx, view, { flag, time });
+    drawShadow(ctx, p, frame, who);
+    drawAthlete(ctx, s, p, who, frame);
     fx.update(dt);
     fx.draw(ctx);
-    scenery.drawFront(ctx, view, skew[1] * lanes);
+    scenery.drawFront(ctx, view);
     ctx.restore();
 
-    const lead = s.players[frame.slot ?? 0];
-    if (!calm) scenery.drawNear(ctx, cam, view, s.phase === 'jump' && lead.x > 30 * M ? Math.hypot(lead.vx, lead.vy) : 0);
-    snow.draw(ctx, cam, calm ? dt * 0.4 : dt, time, -s.wind * 26);
+    if (!cam.film && theme.lamps) { // bez karty graficznej noc robi zwykłe przyciemnienie
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = '#a9b2e2';
+      ctx.fillRect(cam.left, cam.top, cam.right - cam.left, cam.bottom - cam.top);
+      ctx.restore();
+    }
+    const speed = Math.hypot(p.vx, p.vy);
+    if (!calm) scenery.drawNear(ctx, cam, view, p.m === FLY && p.x > 26 * M ? speed : 0);
+    snow.draw(ctx, cam, calm ? dt * 0.4 : dt, time, -s.wind * 26 - (p.m === FLY || p.m === RUN ? speed * 0.05 : 0));
     near.draw(ctx, cam, calm ? dt * 0.3 : dt, time, -s.wind * 40);
-    sounds(s, frame);
+    sounds(p, speed / M, frame);
     if (frame.hub) return;
-    drawLabels(ui, s, frame);
-    frame.still((c) => { drawPanel(c, s, frame); drawDip(c, s, frame); });
+    drawOver(ui, s, p, who, frame);
+    frame.still((c) => { if (showing) drawBoard(c, s, who, frame); else drawPanel(c, s, who, frame); drawFans(c, frame); drawDip(c); });
   }
 
-  /** Zwycięzca stoi w deszczu konfetti, które leci z trybun trzema falami. */
+  /** Rekord skoczni pamięta ta przeglądarka. Bije go tylko ktoś, kto przy niej siedzi. */
+  function remember(s, frame) {
+    const { k, d, f } = s.last;
+    const mine = frame.slot === k || frame.slot === null;
+    if (beaten !== null) return;
+    beaten = false;
+    if (!mine) return;
+    if (!f && learned < TEACH) memory.set('learned', ++learned);
+    if (f || d <= (record?.d ?? 0)) return;
+    beaten = !!record; // pierwszy skok na skoczni to jeszcze nie rekord
+    record = { d, name: frame.names[k] ?? '' };
+    memory.set('records', { ...memory.get('records', {}), [scenery.hill.id]: record });
+  }
+
+  /** Ile trzeba skoczyć, żeby prowadzić. W karierze liczy się najlepszy rywal po tej samej liczbie serii. */
+  function target(s, who) {
+    if (s.phase === 'notes') return null;
+    let best = 0;
+    if (s.e) best = Math.max(...rows(s).map((r) => totalOf(r, s.round)));
+    else best = Math.max(0, ...s.sum.filter((_, i) => i !== who && s.jumps[i].length === s.round));
+    return best > 0 ? needed(s, best - s.sum[who]) : null;
+  }
+  const rows = (s) => (field ??= rivals(s));
+
   function party(s, dt) {
-    const before = victory;
+    const from = victory;
     victory += dt;
-    const p = s.players[champion];
+    if (s.e && s.score[0] < FIELD - 3) return; // w karierze konfetti jest za podium
+    const p = s.players[jumper(s)];
     for (let k = 0; k < 3; k++) {
-      const at = 0.15 + k * 0.7;
-      if (before > at || victory <= at) continue;
-      for (const side of [-1, 1]) fx.burst(calm ? 8 : 34, { x: p.x + 80 + side * 330, y: p.y - 40, angle: -Math.PI / 2 - side * 0.35, spread: 0.7, speed: 900, g: 620, drag: 1, size: 13, life: 2.8, shape: 'paper', colors: [PLAYER_COLORS[champion], LIGHT[champion], '#ffd257', '#ffffff'] });
-      audio.noise({ freq: 900, dur: 0.3, gain: 0.09, type: 'lowpass' });
+      const at = 0.2 + k * 0.7;
+      if (from > at || victory <= at) continue;
+      for (const side of [-1, 1]) fx.burst(calm ? 8 : 30, { x: p.x + SHIFT[0] + 90 + side * 340, y: p.y - 20, angle: -Math.PI / 2 - side * 0.35, spread: 0.7, speed: 860, g: 620, drag: 1, size: 13, life: 2.8, shape: 'paper', colors: [PLAYER_COLORS[champion], LIGHT[champion], '#ffd257', '#ffffff'] });
+      audio.noise({ freq: 900, dur: 0.3, gain: 0.08, type: 'lowpass' });
+    }
+    if (from < 0.4 && victory >= 0.4) {
+      [[392, 0], [523, 1], [659, 2], [784, 3], [659, 4.5], [784, 5.5], [1046, 7]].forEach(([f, b]) => {
+        audio.tone({ freq: f, dur: 0.24, type: 'sawtooth', gain: 0.045, delay: b * 0.16, attack: 0.02 });
+        audio.bell(f, b * 0.16, 0.1, 0.7);
+      });
     }
   }
 
-  /** Bez karty graficznej niebo jest zwykłym przejściem barw. */
-  function fallbackSky(ctx) {
+  function fallbackSky(ctx, theme) {
     const g = ctx.createLinearGradient(0, cam.top, 0, 450);
-    for (const [t, c] of [[0, '#2f5596'], [0.45, '#8d93c4'], [0.75, '#e0a8a4'], [1, '#ffd7a0']]) g.addColorStop(t, c);
+    theme.dome.forEach((color, i) => g.addColorStop(i / 3, color));
     ctx.fillStyle = g;
     ctx.fillRect(cam.left, cam.top, cam.right - cam.left, cam.bottom - cam.top);
-    ctx.fillStyle = '#fff0cc';
-    ctx.beginPath(); ctx.arc(SUN[0], SUN[1], 34, 0, TAU); ctx.fill();
+    if (!theme.film.sun[3]) return;
+    ctx.fillStyle = '#fff4d8';
+    ctx.beginPath(); ctx.arc(look.sun[0], look.sun[1], look.sun[2], 0, TAU); ctx.fill();
   }
 
-  /** Cień na śniegu, obręcz podpowiadająca lądowanie i chorągiewka w miejscu lądowania. */
-  function drawMarks(ctx, s, i, frame) {
-    const p = s.players[i];
-    const [ox, oy] = shift[i];
-    const flagAt = hares[i].flag;
-    if (flagAt) {
-      flagAt.age += frame.dt;
-      const k = Math.min(1, flagAt.age / 0.25);
-      const y = ground(flagAt.x) + oy;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(flagAt.x + ox, y); ctx.lineTo(flagAt.x + ox, y - 34 * k); ctx.stroke();
-      ctx.fillStyle = PLAYER_COLORS[i];
-      ctx.beginPath(); ctx.moveTo(flagAt.x + ox, y - 34 * k); ctx.lineTo(flagAt.x + ox - 24 * k, y - 27 * k); ctx.lineTo(flagAt.x + ox, y - 19 * k); ctx.fill();
-    }
-    if (p.x < -1) return;
-    const floor = ground(p.x);
+  // ---------- skoczek ----------
+
+  /** Za ile sekund narty dotkną śniegu. */
+  function landsIn(p) {
+    const tilt = scenery.hill.angle(p.x);
+    const closing = p.vy * Math.cos(tilt) - p.vx * Math.sin(tilt);
+    return ((scenery.hill.ground(p.x) - p.y) * Math.cos(tilt)) / Math.max(M * 0.5, closing);
+  }
+
+  /** Cień mówi, jak wysoko się leci. Początkującym pierścień podpowiada chwilę lądowania. */
+  function drawShadow(ctx, p, frame, who) {
+    if (p.x < -1 || p.m < FLY) return;
+    const { hill } = scenery;
+    const floor = hill.ground(p.x);
     const h = Math.max(0, floor - p.y);
-    const fade = Math.max(0.2, 1 - h / 420);
+    const fade = Math.max(0.25, 1 - h / 380);
     ctx.save();
-    ctx.translate(p.x + ox, floor + oy);
-    ctx.rotate(angleAt(p.x));
-    ctx.fillStyle = `rgba(52,54,120,${0.5 * fade})`;
-    ctx.beginPath(); ctx.ellipse(4, 1, 70 + h * 0.05, 8.5 + h * 0.012, 0, 0, TAU); ctx.fill();
-    const mine = !frame.hub && (frame.slot === null ? i < 2 : frame.slot === i);
-    if (mine && p.m === FLY && p.x > 40 * M && !p.l && h < 150) {
-      const r = 76 + Math.max(0, h - 40) * 0.75;
-      ctx.strokeStyle = SHADE[i];
-      ctx.globalAlpha = Math.min(1, (150 - h) / 50) * 0.85;
+    ctx.translate(p.x + SHIFT[0], floor + SHIFT[1]);
+    ctx.rotate(hill.angle(p.x));
+    ctx.fillStyle = `rgba(30,34,92,${0.5 * fade})`;
+    ctx.beginPath(); ctx.ellipse(6, 1, 80 + h * 0.05, 9 + h * 0.014, 0, 0, TAU); ctx.fill();
+    if (mine(frame, who) && learned < TEACH && p.m === FLY && p.e > 40 && !p.l && landsIn(p) < 1) {
+      const wait = landsIn(p);
+      const r = 84 + Math.max(0, wait - 0.35) * 190;
+      ctx.strokeStyle = SHADE[who];
+      ctx.globalAlpha = Math.min(1, (1 - wait) * 4) * 0.85;
       ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.ellipse(4, 1, r, r * 0.17, 0, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(6, 1, r, r * 0.17, 0, 0, TAU); ctx.stroke();
     }
     ctx.restore();
   }
 
-  function drawJumper(ctx, s, i, frame) {
+  const mine = (frame, who) => !frame.hub && (frame.slot === null ? who < 2 : frame.slot === who);
+
+  function drawAthlete(ctx, s, p, i, frame) {
     const { dt, time } = frame;
-    const p = s.players[i];
-    const h = hares[i];
+    const h = crew[i];
     const { body } = h;
-    const [ox, oy] = shift[i];
+    const { hill } = scenery;
     const speed = Math.hypot(p.vx, p.vy) / M;
-    if (h.m !== p.m) { if (p.m >= DOWN && h.m <= FLY) h.sat = 0; h.m = p.m; }
-    if (p.m >= DOWN) h.sat += dt;
-    const rate = Math.min(1, speed / 24);
-    body.squash.update(dt);
-
-    // Uszy kładą się w pędzie, a na postoju stoją
-    const still = p.m >= DOWN && speed < 3;
-    const goal = -0.15 - rate * 1.35 + (rate > 0.2 && !calm ? Math.sin(time * 23 + i) * 0.09 * rate : 0) - (p.m === FLY ? p.a * 0.3 : 0);
-    const ear = body.ears.update(dt, still ? Math.sin(time * 1.4 + i) * 0.06 : goal);
-
-    let rot = angleAt(p.x);
-    let mood = 0;
-    let wide = 0;
-    if (p.m === RUN) {
-      if (s.phase === 'gate') { body.aim('sit', dt); rot = 0.12; } else body.aim(p.p ? 'spring' : 'tuck', dt, { rate: p.p ? 26 : 9 });
-    } else if (p.m === FLY) {
+    if (h.m !== p.m) { h.m = p.m; h.sat = 0; }
+    h.sat += dt;
+    let rot = hill.angle(p.x);
+    let lift = 0;
+    if (p.m === SIT) body.aim(since > 0.9 ? 'ready' : 'sit', dt, { rate: 5 });
+    else if (p.m === RUN) body.aim(p.p ? 'spring' : 'tuck', dt, { rate: p.p ? 24 : 7 });
+    else if (p.m === FLY) {
       const path = Math.atan2(p.vy, p.vx);
-      const flail = Math.max(0, Math.min(1, (Math.abs(p.a) - 0.42) / 0.4));
-      if (p.l) body.aim('telemark', dt, { rate: 15 }); else body.aim(p.e < 9 ? 'spring' : 'glide', dt, { rate: p.e < 9 ? 24 : 10, tilt: p.a, flail, time });
-      rot = Math.abs(p.a) > FALL ? p.a : path * 0.55 - 0.16 + p.a * 0.62;
-      if (p.l) rot = path * 0.8 - 0.1 + p.a * 0.4;
-      wide = flail;
-      mood = flail ? -1 : 0.6;
+      if (p.a > 1) { body.aim('roll', dt, { rate: 9 }); rot = (p.a - 1) * 1.6 + path * 0.5; } else if (p.l) {
+        body.aim(p.k === 2 ? 'both' : 'telemark', dt, { rate: 13 });
+        rot = path * 0.62 + (hill.angle(p.x) - path * 0.62) * Math.min(1, p.l / 24);
+      } else {
+        const shake = calm ? 0 : clamp((p.a - BEST - 0.03) / 0.2, 0, 1);
+        body.aim(p.e < 6 ? 'spring' : 'fly', dt, { rate: p.e < 6 ? 22 : 13, lean: p.a, shake, time });
+        rot = path * 0.42 - 0.12 + p.a * 0.16 + Math.sin(time * 27) * 0.02 * shake;
+      }
     } else if (p.m === DOWN) {
-      const done = s.phase === 'show';
-      const best = done && s.gain[i] > 0 && s.gain[i] === Math.max(...s.gain);
-      body.aim(!done && h.sat < 0.9 ? 'telemark' : best || champion === i ? 'cheer' : done && !s.gain[i] ? 'sad' : 'stand', dt, { rate: 8 });
-      mood = done && !best ? -0.4 : 1;
+      const done = s.phase === 'notes';
+      const good = done && (s.winner === null ? s.last?.d >= hill.k : champion === i);
+      body.aim(h.sat < 0.75 ? (p.k === 2 ? 'both' : 'telemark') : speed > 5 ? 'brake' : good ? 'cheer' : 'stand', dt, { rate: 7 });
+      if (good && speed < 5 && !calm) lift = Math.abs(Math.sin(time * 6)) * 9;
     }
 
-    // Lot: smuga powietrza z czubków nart, gładka tylko wtedy, gdy skoczek leży równo
-    if (p.m === FLY) h.trail.push({ x: p.x + ox - 30, y: p.y + oy - 16 });
-    if (h.trail.length > 26 || (p.m !== FLY && h.trail.length)) h.trail.shift();
-    const clean = p.m === FLY ? Math.max(0, 1 - Math.abs(p.a) / 0.3) : 0.3;
-    ribbon(ctx, h.trail, 9, [[LIGHT[i], 1, 0.12 + clean * 0.2], ['#ffffff', 0.4, 0.1 + clean * 0.4]]);
+    const [x, y] = [p.x + SHIFT[0], p.y + SHIFT[1]];
+    // Smuga za nartami jest równa tylko wtedy, gdy skoczek dobrze leży
+    if (p.m === FLY && p.a <= 1) h.trail.push({ x: x - 46, y: y - 14 });
+    if (h.trail.length > 24 || (p.m !== FLY && h.trail.length)) h.trail.shift();
+    const clean = p.m === FLY ? clamp(1 - Math.abs(p.a - BEST) / 0.5, 0, 1) : 0.2;
+    ribbon(ctx, h.trail, 8, [[LIGHT[i], 1, 0.06 + clean * 0.2], ['#ffffff', 0.4, 0.06 + clean * 0.34]]);
 
+    if (h.gear) drawGear(ctx, h, i, dt);
     ctx.save();
-    ctx.translate(p.x + ox, p.y + oy);
+    ctx.translate(x, y - lift);
     if (p.m === CRASH) {
-      drawCrash(ctx, h, p, i, dt, speed);
-    } else {
+      const moving = speed > 1.5;
+      if (moving) h.spin += dt * Math.min(11, speed * 0.7);
+      body.aim(moving ? 'roll' : 'sit', dt, { rate: 9 });
       ctx.rotate(rot);
       ctx.scale(SIZE, SIZE);
-      if (still && (champion === i || body.pose.near > 2)) ctx.translate(0, -Math.abs(Math.sin(time * 7 + i)) * 13);
-      const { neck } = drawHare(ctx, body, { spread: p.m === FLY && !p.l ? 1 : 0, ear, mood, wide });
-      drawScarf(ctx, i, neck, rot, rate, time);
+      if (moving) { ctx.translate(0, -30); ctx.rotate(h.spin); ctx.translate(-6, 30); } else ctx.translate(0, 19);
+      drawJumper(ctx, body, { skis: false, snow: 1 });
+    } else {
+      if (p.m === FLY && p.a > 1) { ctx.translate(0, -34); ctx.rotate(rot); ctx.translate(0, 34); } else ctx.rotate(rot);
+      ctx.scale(SIZE, SIZE);
+      drawJumper(ctx, body);
     }
     ctx.restore();
-    if (dt > 0 && p.m !== FLY && speed > 4 && Math.random() < 0.7) {
-      const n = p.m === CRASH ? 2 : 1;
-      for (let k = 0; k < n; k++) fx.add({ x: p.x + ox - 40 - Math.random() * 30, y: p.y + oy - 2, vx: p.vx * 0.35, vy: p.vy * 0.35 - 40 - Math.random() * 90, g: 260, size: 3 + Math.random() * (p.m === DOWN ? 6 : 4), life: 0.5, color: '#ffffff' });
+    if (dt > 0 && (p.m === RUN || p.m >= DOWN) && speed > 4 && Math.random() < 0.8) {
+      const n = p.m === RUN ? 1 : 2;
+      for (let k = 0; k < n; k++) fx.add({ x: x - 50 - Math.random() * 34, y: y - 2, vx: p.vx * 0.35, vy: p.vy * 0.35 - 40 - Math.random() * 90, g: 260, size: 3 + Math.random() * (p.m === RUN ? 3 : 6), life: 0.5, color: '#ffffff' });
     }
   }
 
-  /** Kula śniegu rośnie, toczy się, a na końcu wysiada z niej oszołomiony zając. */
-  function drawCrash(ctx, h, p, i, dt, speed) {
-    if (speed > 2.5 && h.sat < 3.2) {
-      h.ball = Math.min(46, h.ball + dt * 34);
-      h.spin += dt * Math.min(16, (speed * M) / Math.max(20, h.ball));
-      drawBall(ctx, i, h.ball * SIZE, h.spin);
-      h.out = 0;
-      return;
-    }
-    if (!h.out) fx.burst(20, { x: p.x + shift[i][0], y: p.y + shift[i][1] - 30, spread: TAU, speed: 240, g: 500, size: 9, life: 0.7, colors: ['#ffffff', '#e6e8fb'] });
-    h.out = (h.out ?? 0) + dt + 0.0001;
-    h.body.aim('sit', dt || 0.016, { rate: 30 });
-    ctx.rotate(angleAt(p.x));
-    ctx.scale(SIZE, SIZE);
-    ctx.translate(0, 6);
-    drawHare(ctx, h.body, { ear: -0.9 + Math.sin(h.out * 3) * 0.1, mood: -1, wide: 0.7, snow: 1 });
-    // Gwiazdki nad głową
-    ctx.fillStyle = '#ffd257';
-    for (let k = 0; k < 3; k++) {
-      const a = h.out * 3 + (k * TAU) / 3;
-      star(ctx, 6 + Math.cos(a) * 30, -112 + Math.sin(a) * 8, 7);
-    }
-  }
-
-  function star(ctx, x, y, r) {
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5; ctx.lineTo(x + Math.cos(a) * (i % 2 ? r * 0.45 : r), y + Math.sin(a) * (i % 2 ? r * 0.45 : r)); }
-    ctx.fill();
-  }
-
-  function drawScarf(ctx, i, neck, rot, rate, time) {
-    ctx.save();
-    ctx.translate(...neck);
-    ctx.rotate(-rot * 0.6);
-    ctx.lineCap = 'round';
-    const wag = (t) => Math.sin(time * (6 + rate * 12) - t * 5 + i) * (3 + rate * 5) * t;
-    const path = () => { ctx.beginPath(); for (let k = 0; k <= 8; k++) { const t = k / 8; ctx.lineTo(-4 - t * (18 + rate * 34), t * (30 - rate * 34) + wag(t)); } };
-    path(); ctx.strokeStyle = INK; ctx.lineWidth = 13; ctx.stroke();
-    path(); ctx.strokeStyle = '#fff6ea'; ctx.lineWidth = 8.5; ctx.stroke();
-    path(); ctx.setLineDash([6, 9]); ctx.strokeStyle = PLAYER_COLORS[i]; ctx.lineCap = 'butt'; ctx.stroke();
-    ctx.restore();
+  /** Narty po upadku jadą w dół same. */
+  function drawGear(ctx, h, i, dt) {
+    const { hill } = scenery;
+    h.gear.forEach((g, side) => {
+      g.vy += 900 * dt;
+      g.x += g.vx * dt;
+      g.y += g.vy * dt;
+      g.r += g.vr * dt;
+      const floor = hill.ground(g.x - SHIFT[0]) + SHIFT[1] + (side ? -26 : 18);
+      if (g.y > floor) {
+        const a = hill.angle(g.x - SHIFT[0]);
+        g.y = floor;
+        g.vy = Math.abs(g.vy) > 160 ? -Math.abs(g.vy) * 0.3 : Math.tan(a) * g.vx;
+        g.vr *= 0.7;
+        g.r += (a + (side ? 0.16 : -0.1) - g.r) * Math.min(1, dt * 9);
+        g.vx *= Math.exp(-dt * 0.9);
+      }
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ski(ctx, side ? SHADE[i] : PLAYER_COLORS[i], LIGHT[i], g.r, 0, 0);
+      ctx.restore();
+    });
   }
 
   // ---------- dźwięk w tle ----------
 
-  function sounds(s, frame) {
+  function sounds(p, speed, frame) {
     if (frame.dt === 0) return;
-    const p = s.players[frame.slot ?? 0];
-    const v = Math.hypot(p.vx, p.vy) / (27 * M);
-    hiss -= frame.dt;
-    if (hiss <= 0 && v > 0.15 && s.phase === 'jump') {
-      hiss = 0.11;
-      if (p.m === FLY) audio.noise({ freq: 700 + v * 500 - Math.abs(p.a) * 420, q: 0.7, dur: 0.3, gain: 0.05 + Math.abs(p.a) * 0.05, attack: 0.1 });
-      else audio.noise({ freq: 1500 + v * 1700, q: 0.9, dur: 0.24, gain: 0.03 + v * 0.05, attack: 0.08 });
-    }
+    const v = speed / 28;
+    if (p.m === FLY) {
+      const danger = clamp((p.a - BEST) / 0.28, 0, 1);
+      audio.hum('air', { noise: true, cut: 480 + v * 420 + danger * 900, gain: 0.05 + v * 0.05 + danger * 0.06 });
+    } else if (p.m === RUN || (p.m === DOWN && speed > 1)) audio.hum('ice', { noise: true, cut: 1300 + v * 1500, gain: 0.02 + v * 0.075 });
     // Trybuny niosą skoczka coraz głośniej
     murmur -= frame.dt;
-    const far = Math.max(...s.players.map((q) => (q.m === FLY ? metres(q.x) : 0)));
-    if (murmur <= 0 && far > 55) {
-      murmur = 0.22;
-      const k = Math.min(1, (far - 55) / 75);
-      audio.noise({ freq: 420 + k * 380, q: 1.6, dur: 0.5, gain: 0.02 + k * 0.055, attack: 0.18 });
-    }
+    const far = p.m === FLY ? scenery.hill.metres(p.x) / scenery.hill.k : 0;
+    if (murmur > 0 || far < 0.5) return;
+    murmur = 0.22;
+    const k = Math.min(1, (far - 0.5) / 0.6);
+    audio.noise({ freq: 420 + k * 380, q: 1.6, dur: 0.5, gain: 0.02 + k * 0.05, attack: 0.18 });
   }
 
   // ---------- napisy ----------
 
-  function drawLabels(ui, s, frame) {
-    const { dt, time, names } = frame;
-    if (s.phase === 'gate') drawNames(ui, s, frame);
-    s.players.forEach((p, i) => {
-      const h = hares[i];
-      const [x, y] = screen(p.x + shift[i][0], p.y + shift[i][1]);
-      if (h.note) {
-        h.note.age += dt;
-        const mine = frame.slot === null ? i < 2 : frame.slot === i;
-        if (h.note.age > 1.1) h.note = null;
-        else if (mine) bigText(ui, h.note.text, x, y - 178 * eye.z - h.note.age * 24, { size: h.note.size, color: PLAYER_COLORS[i], light: h.note.color, age: h.note.age, life: 1.1, room: 400 });
-      }
-      if (h.flag && s.phase === 'jump') {
-        const [fx0, fy0] = screen(h.flag.x + shift[i][0], ground(h.flag.x) + shift[i][1] - 58);
-        pill(ui, fx0 - 14, fy0, `${num(h.flag.m)} m`, PLAYER_COLORS[i], 24, Math.min(1, h.flag.age * 6));
-      }
-      const mine = frame.slot === null ? i < 2 : frame.slot === i;
-      if (mine && s.round <= TEACH) teach(ui, s, p, x, y, time);
-    });
-    if (s.best && names.length) {
-      const [x, y] = screen(...spot(s.best.m, s.players.length));
-      if (x > cam.left + 60 && x < cam.right - 60) pill(ui, x, y + 26, `rekord ${num(s.best.m)} m`, '#a8690a', 17, 1);
+  function pill(c, x, y, text, color, size, k = 1, front = '#fff') {
+    c.save();
+    c.translate(x, y);
+    c.scale(k, k);
+    c.font = font(size);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const w = c.measureText(text).width + size * 1.1;
+    rounded(c, -w / 2, -size * 0.74, w, size * 1.48, size * 0.6);
+    c.fillStyle = color;
+    c.fill();
+    c.fillStyle = front;
+    c.fillText(text, 0, size * 0.09);
+    c.restore();
+    return w;
+  }
+
+  /** Klawisz ze strzałką i podpisem. */
+  function keycap(c, x, y, dir, text, hot) {
+    c.save();
+    c.translate(x, y);
+    rounded(c, -21, -21, 42, 42, 11);
+    c.fillStyle = hot ? '#ffd257' : '#ffffff';
+    c.strokeStyle = INK;
+    c.lineWidth = 4.5;
+    c.stroke();
+    c.fill();
+    c.save();
+    c.rotate({ up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[dir]);
+    c.beginPath(); c.moveTo(0, 10); c.lineTo(0, -9); c.moveTo(-8, -2); c.lineTo(0, -10); c.lineTo(8, -2);
+    c.lineCap = c.lineJoin = 'round';
+    c.stroke();
+    c.restore();
+    c.font = font(22);
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    c.lineWidth = 6;
+    c.strokeStyle = 'rgba(16,20,52,.85)';
+    c.fillStyle = '#fff';
+    c.strokeText(text, 32, 2);
+    c.fillText(text, 32, 2);
+    c.restore();
+  }
+
+  const noteStyle = (good, size, who) => ({ size, color: good ? '#e8a11f' : PLAYER_COLORS[who], light: good ? '#fff3b8' : '#ffffff', room: 420 });
+
+  /** To, co wisi przy skoczku: ocena wybicia i podpowiedzi klawiszy. */
+  function drawOver(ui, s, p, who, frame) {
+    const [x, y] = screen(p.x + SHIFT[0], p.y + SHIFT[1]);
+    if (p.m === SIT && warmed < SAID.length) { const [text, good, size] = SAID[warmed++]; bigText(ui, text, 0, 0, { ...noteStyle(good, size, who), warm: true }); }
+    if (note) {
+      note.age += frame.dt;
+      if (note.age > 1.2) note = null;
+      else { const [text, good, size] = SAID[note.said]; bigText(ui, text, x, y - 150 * eye.z - note.age * 22, { ...noteStyle(good, size, who), age: note.age, life: 1.2 }); }
+    }
+    if (!mine(frame, who) || learned >= TEACH || s.winner !== null) return;
+    const wait = landsIn(p);
+    const top = y - 118 * eye.z;
+    if (p.m === RUN && !p.p && p.x > -9 * M) keycap(ui, x - 20, top, 'up', 'wybicie', p.x > -1.9 * M);
+    else if (p.m === FLY && !p.l && p.a <= 1) {
+      if (p.e > 40 && wait < 0.9) { keycap(ui, x - 20, top - 50, 'up', 'telemark', wait < 0.45); keycap(ui, x - 20, top, 'down', 'dwie nogi, pewniej', wait < 0.45); } else if (p.e > 12 && p.a < BEST - 0.24) keycap(ui, x - 20, top, 'right', 'połóż się na nartach', p.a < 0.1);
+      else if (p.a > BEST + 0.08) keycap(ui, x - 20, top, 'left', 'za mocno!', true);
     }
   }
 
-  function spot(m, n) {
-    const [sx, sy] = SKEW[n];
-    let lo = 0;
-    let hi = END;
-    for (let k = 0; k < 24; k++) { const mid = (lo + hi) / 2; if (metres(mid) < m) lo = mid; else hi = mid; }
-    return [lo + sx * n, ground(lo) + sy * n + 34];
-  }
-
-  /** Klawisz nad głową dokładnie wtedy, gdy trzeba go wcisnąć. Tylko w pierwszych seriach. */
-  function teach(ui, s, p, x, y, time) {
-    const soon = p.m === RUN && s.phase === 'jump' && !p.p && p.x > -7 * M;
-    const h = (ground(p.x) - p.y) / M;
-    const down = p.m === FLY && !p.l && p.x > 60 * M && h < 4.6;
-    if (!soon && !down) return;
-    const hot = soon ? p.x > -2.4 * M : h < 3.4;
-    const bob = Math.sin(time * 14) * 2;
-    ui.save();
-    ui.translate(x + 4, y - 184 * eye.z + bob);
-    rounded(ui, -24, -24, 48, 48, 12);
-    ui.fillStyle = hot ? '#ffd257' : '#ffffff';
-    ui.strokeStyle = INK;
-    ui.lineWidth = 5;
-    ui.stroke();
-    ui.fill();
-    ui.beginPath(); ui.moveTo(0, 12); ui.lineTo(0, -11); ui.moveTo(-10, -2); ui.lineTo(0, -12); ui.lineTo(10, -2);
-    ui.lineCap = 'round';
-    ui.lineJoin = 'round';
-    ui.stroke();
-    ui.restore();
-  }
-
-  function pill(ui, x, y, text, color, size, k) {
-    ui.save();
-    ui.translate(x, y);
-    ui.scale(k, k);
-    ui.font = `800 ${size}px Grandstander, sans-serif`;
-    ui.textAlign = 'center';
-    ui.textBaseline = 'middle';
-    const w = ui.measureText(text).width + size;
-    rounded(ui, -w / 2, -size * 0.72, w, size * 1.44, size * 0.6);
-    ui.fillStyle = color;
-    ui.fill();
-    ui.lineWidth = 2.5;
-    ui.strokeStyle = 'rgba(255,255,255,.85)';
-    ui.stroke();
-    ui.fillStyle = '#fff';
-    ui.fillText(text, 0, size * 0.09);
-    ui.restore();
-  }
-
-  /** Na belce podpis stoi po lewej stronie każdego toru. */
-  function drawNames(ui, s, frame) {
-    s.players.forEach((p, i) => {
-      if (!frame.names[i]) return;
-      const [x, y] = screen(p.x + shift[i][0] + 60, p.y + shift[i][1] - 4);
-      const text = frame.slot === i ? 'Ty' : frame.names[i];
-      ui.save();
-      ui.font = '800 21px Grandstander, sans-serif';
-      const w = ui.measureText(text).width;
-      ui.restore();
-      pill(ui, x + 52 + w / 2 + (s.players.length - 1 - lane(s, i)) * 30, y, text, PLAYER_COLORS[i], 21, Math.min(1, since * 5));
-    });
-  }
-
-  /** Wiatr na belce, a po serii tabela: odległości i punkty. */
-  function drawPanel(c, s, frame) {
-    const cx = WORLD.w / 2;
-    if (s.phase === 'gate' && s.round > 0) {
-      const text = Math.abs(s.wind) < 0.3 ? 'bez wiatru' : `wiatr ${s.wind > 0 ? 'pod narty' : 'w plecy'} ${num(Math.abs(s.wind))} m/s`;
-      c.save();
-      c.font = '700 24px Grandstander, sans-serif';
-      const line = `Seria ${s.round},  ${text}`;
-      const w = c.measureText(line).width + 44;
-      const y = 128;
-      rounded(c, cx - w / 2, y - 22, w, 44, 16);
-      c.fillStyle = 'rgba(24,28,66,.74)';
-      c.fill();
-      c.fillStyle = '#fff';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillText(line, cx, y + 2);
-      c.restore();
-    }
-    if (s.phase !== 'show' || champion !== null) return;
-    const rank = s.players.map((_, i) => i).sort((a, b) => s.players[b].d - s.players[a].d);
-    const [w, row] = [520, rank.length > 2 ? 48 : 58];
-    const top = 108;
+  /** Prawy górny róg, bo tam jest tylko niebo: kto skacze, ile trzeba skoczyć i jaki jest wiatr. */
+  function drawPanel(c, s, who, frame) {
+    const p = s.players[who];
+    const own = mine(frame, who);
+    const waiting = s.phase === 'bar';
+    const shared = frame.slot === null;
+    const w = 336;
+    const [x, y] = [WORLD.w - 34 - w, s.e ? 34 : 104];
+    const lead = target(s, who);
     c.save();
     c.textBaseline = 'middle';
-    rank.forEach((i, at) => {
-      const k = Math.max(0, Math.min(1, (since - 0.15 - at * 0.09) / 0.3));
-      const ease = 1 - (1 - k) ** 3;
-      const p = s.players[i];
-      const y = top + at * (row + 9);
-      c.globalAlpha = ease;
-      c.save();
-      c.translate((1 - ease) * -70, 0);
-      rounded(c, cx - w / 2, y, w, row, 18);
-      c.fillStyle = 'rgba(24,28,66,.82)';
-      c.fill();
-      rounded(c, cx - w / 2, y, 14, row, [18, 0, 0, 18]);
-      c.fillStyle = PLAYER_COLORS[i];
-      c.fill();
-      c.fillStyle = '#fff';
-      c.textAlign = 'left';
-      c.font = '700 26px Grandstander, sans-serif';
-      c.fillText(frame.slot === i ? 'Ty' : frame.names[i] ?? '', cx - w / 2 + 34, y + row / 2 + 2, 200);
-      c.textAlign = 'right';
-      c.font = '900 32px Grandstander, sans-serif';
-      c.fillStyle = p.d > 0 ? '#fff' : '#ffb3bd';
-      c.fillText(p.d > 0 ? `${num(p.d)} m` : 'upadek', cx + w / 2 - 92, y + row / 2 + 2);
-      if (s.gain[i] > 0) {
-        const pop = Math.max(0, Math.min(1, (since - 0.7) / 0.2));
-        c.fillStyle = '#ffd257';
-        c.font = `900 ${34 * (0.6 + 0.4 * pop)}px Grandstander, sans-serif`;
-        c.globalAlpha = ease * pop;
-        c.fillText(`+${s.gain[i]}`, cx + w / 2 - 22, y + row / 2 + 2);
-      }
-      c.restore();
-    });
+    const lines = [];
+    if (lead) lines.push([lead > scenery.hill.hs * 1.15 ? 'na prowadzenie za daleko' : `${num(lead)} m daje prowadzenie`, GREEN]);
+    if (record && waiting) lines.push([`rekord skoczni ${num(record.d)} m`, '#ffc53a']);
+    rounded(c, x, y, w, 118 + (waiting ? lines.length : lead ? 1 : 0) * 30, 20);
+    c.fillStyle = PANEL;
+    c.fill();
+    c.fillStyle = PLAYER_COLORS[who];
+    rounded(c, x, y, 12, 118 + (waiting ? lines.length : lead ? 1 : 0) * 30, [20, 0, 0, 20]);
+    c.fill();
+    c.fillStyle = '#fff';
+    c.textAlign = 'left';
+    c.font = font(26, 900);
+    c.fillText(own && !shared ? 'Twój skok' : `Skacze ${frame.names[who] ?? ''}`, x + 30, y + 31, w - 130);
+    c.textAlign = 'right';
+    c.font = font(19, 700);
+    c.fillStyle = '#b9c4ee';
+    c.fillText(`seria ${s.round} z ${roundsFor(s.score.length)}`, x + w - 20, y + 32);
+    drawWind(c, x + 30, y + 80, w - 50, s.wind);
+    c.textAlign = 'left';
+    c.font = font(20);
+    (waiting ? lines : lines.slice(0, lead ? 1 : 0)).forEach(([text, color], i) => { c.fillStyle = color; c.fillText(text, x + 30, y + 126 + i * 30, w - 50); });
     c.restore();
-    if (record && s.round > 1) {
-      record.age += frame.dt;
-      bigText(c, 'Rekord skoczni!', cx, top + rank.length * (row + 9) + 40, { size: 46, color: '#e08a12', light: '#ffe9a6', age: record.age - 0.8, room: 600 });
+
+    if (!waiting) return;
+    const left = s.timer / PATIENCE;
+    const cx = WORLD.w / 2 + 40;
+    if (since < 1.7 && (s.score.length > 1 || s.round === 1)) {
+      const text = own && !shared ? 'Twoja kolej!' : `Teraz ${frame.names[who] ?? ''}`;
+      if (s.score.length > 1) bigText(c, text, cx, 250, { size: 62, color: PLAYER_COLORS[who], light: LIGHT[who], age: since - 0.15, life: 1.55, room: 800 });
     }
+    if (!own) return;
+    const good = s.wind >= 0.4;
+    const text = touch ? 'Dotknij strzałki w górę, żeby ruszyć' : 'Ruszasz strzałką w górę albo W';
+    const [bx, by] = [cx - 210, WORLD.h - 146]; // niżej leżą podpowiedzi klawiszy
+    c.save();
+    rounded(c, bx, by, 420, 70, 20);
+    c.fillStyle = PANEL;
+    c.fill();
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#fff';
+    c.font = font(21);
+    c.fillText(learned < TEACH && !good && left > 0.35 ? 'Poczekaj, aż wiatr zawieje pod narty' : text, bx + 210, by + 27, 390);
+    rounded(c, bx + 24, by + 48, 372, 8, 4);
+    c.fillStyle = 'rgba(255,255,255,.18)';
+    c.fill();
+    rounded(c, bx + 24, by + 48, Math.max(8, 372 * left), 8, 4);
+    c.fillStyle = left < 0.25 ? '#ff6b7f' : good ? GREEN : '#ffd257';
+    c.fill();
+    c.restore();
   }
 
-  /** Między seriami obraz łagodnie przygasa, zamiast przelatywać całą skocznię z powrotem. */
-  function drawDip(c, s, frame) {
-    const out = s.phase === 'show' && s.winner === null ? 1 - s.timer / 16 : 0;
-    const back = s.phase === 'gate' && s.round > 1 ? 1 - (READY - s.timer) / 22 : 0;
-    const k = Math.max(0, Math.min(1, Math.max(out, back)));
+  /** Wiatr: zielona strzałka w lewo niesie, czerwona w prawo przyciska do ziemi. */
+  function drawWind(c, x, y, w, wind) {
+    const good = wind > 0.2;
+    const bad = wind < -0.2;
+    const color = good ? GREEN : bad ? '#ff6b7f' : '#ffffff';
+    c.save();
+    c.translate(x + 38, y);
+    c.strokeStyle = c.fillStyle = color;
+    c.lineCap = c.lineJoin = 'round';
+    c.lineWidth = 7;
+    const len = 12 + Math.min(1, Math.abs(wind) / 2.2) * 24;
+    if (good || bad) {
+      c.scale(good ? 1 : -1, 1);
+      c.beginPath(); c.moveTo(len, 0); c.lineTo(-len + 4, 0); c.moveTo(-len + 14, -11); c.lineTo(-len + 2, 0); c.lineTo(-len + 14, 11); c.stroke();
+    } else { c.beginPath(); c.arc(0, 0, 6, 0, TAU); c.fill(); }
+    c.restore();
+    c.textAlign = 'left';
+    c.fillStyle = color;
+    c.font = font(27, 900);
+    c.fillText(`${num(Math.abs(wind))}`, x + 88, y + 2);
+    const shift = c.measureText(num(Math.abs(wind))).width;
+    c.fillStyle = '#dfe5ff';
+    c.font = font(20, 700);
+    c.fillText(`m/s ${good ? 'pod narty' : bad ? 'w plecy' : 'cisza'}`, x + 96 + shift, y + 2, w - 100 - shift);
+  }
+
+  /** Tablica po skoku: odległość, pięć not (skrajne skreślone), suma i kolejność. */
+  function drawBoard(c, s, who, frame) {
+    const { d, n, j, f, w: wind } = s.last;
+    const cx = WORLD.w / 2;
+    const top = s.e ? 34 : 98;
+    const wide = 640;
+    const x = cx - wide / 2;
+    const k = ease(noted / 0.35);
+    c.save();
+    c.globalAlpha = k;
+    c.translate(0, (1 - k) * -30);
+    c.textBaseline = 'middle';
+    rounded(c, x, top, wide, 138, 24);
+    c.fillStyle = PANEL;
+    c.fill();
+    rounded(c, x, top, 14, 138, [24, 0, 0, 24]);
+    c.fillStyle = PLAYER_COLORS[who];
+    c.fill();
+    c.textAlign = 'left';
+    c.fillStyle = f ? '#ffb3bd' : '#fff';
+    c.font = font(62, 900);
+    c.fillText(`${num(d)} m`, x + 38, top + 50, 260);
+    c.font = font(20, 700);
+    c.fillStyle = '#b9c4ee';
+    c.fillText(f ? 'upadek' : `wiatr ${wind > 0 ? '+' : wind < 0 ? '−' : ''}${num(Math.abs(wind))} m/s`, x + 40, top + 106);
+    // Noty wyskakują po kolei
+    const sorted = j.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]);
+    const off = [sorted[0][1], sorted[4][1]];
+    j.forEach((v, i) => {
+      const a = ease((noted - 0.5 - i * 0.12) / 0.2);
+      if (a <= 0) return;
+      const out = off.includes(i) && noted > 1.3;
+      c.save();
+      c.translate(x + 306 + i * 63, top + 45);
+      c.scale(0.6 + 0.4 * a, 0.6 + 0.4 * a);
+      c.globalAlpha = k * a * (out ? 0.42 : 1);
+      rounded(c, -28, -25, 56, 50, 10);
+      c.fillStyle = '#fffaf0';
+      c.fill();
+      c.fillStyle = '#26305f';
+      c.font = font(24, 900);
+      c.textAlign = 'center';
+      c.fillText(num(v), 0, 2);
+      if (out) { c.strokeStyle = '#dc3550'; c.lineWidth = 4; c.beginPath(); c.moveTo(-22, 16); c.lineTo(22, -16); c.stroke(); }
+      c.restore();
+    });
+    const sum = ease((noted - 1.35) / 0.3);
+    if (sum > 0) {
+      c.globalAlpha = k * sum;
+      c.textAlign = 'right';
+      c.fillStyle = '#ffd257';
+      c.font = font(34, 900);
+      c.fillText(num(n), x + wide - 28, top + 106);
+      const shift = c.measureText(num(n)).width;
+      c.font = font(20, 700);
+      c.fillStyle = '#b9c4ee';
+      const way = n - style(j); // za krótki skok odbiera punkty
+      c.fillText(`${num(style(j))} za styl ${way < 0 ? '−' : '+'} ${num(Math.abs(way))} za odległość =`, x + wide - 42 - shift, top + 107, 340);
+    }
+    c.restore();
+    if (beaten && noted > 1.4) bigText(c, 'Rekord skoczni!', cx, top + 176, { size: 44, color: '#e08a12', light: '#ffe9a6', age: noted - 1.4, room: 600 });
+    drawTable(c, s, who, frame, top + (beaten ? 214 : 156));
+  }
+
+  /** Kolejność konkursu. W karierze widać pierwszego i sąsiadów w tabeli. */
+  function drawTable(c, s, who, frame, top) {
+    const show = ease((noted - 1.6) / 0.35);
+    if (show <= 0) return;
+    const people = s.sum.map((total, i) => ({ total, name: frame.slot === i ? 'Ty' : frame.names[i] ?? '', color: PLAYER_COLORS[i], own: s.e || i === who, jumped: s.jumps[i].length }));
+    const list = (s.e ? [...people, ...rows(s).map((r) => ({ total: totalOf(r, s.jumps[0].length), name: FIELD_NAMES[(r.i * 7 + (s.id & 1023)) % FIELD_NAMES.length] }))] : people.filter((p) => p.jumped)).sort((a, b) => b.total - a.total);
+    if (list.length < 2) return;
+    const at = list.findIndex((r) => r.own);
+    const pick = s.e ? [...new Set([0, 1, 2, at - 1, at, at + 1])].filter((i) => i >= 0 && i < list.length).sort((a, b) => a - b).slice(at < 3 ? 0 : -5) : list.map((_, i) => i);
+    if (s.e && !pick.includes(0)) pick.unshift(0);
+    const [wide, row] = [440, 36];
+    const x = WORLD.w / 2 - wide / 2;
+    c.save();
+    c.globalAlpha = show;
+    c.textBaseline = 'middle';
+    rounded(c, x, top, wide, pick.length * row + 16, 18);
+    c.fillStyle = PANEL;
+    c.fill();
+    pick.forEach((i, line) => {
+      const r = list[i];
+      const y = top + 8 + row * (line + 0.5);
+      if (r.own) { rounded(c, x + 8, y - row / 2 + 1, wide - 16, row - 2, 11); c.fillStyle = PLAYER_COLORS[who]; c.globalAlpha = show * 0.62; c.fill(); c.globalAlpha = show; }
+      c.fillStyle = '#fff';
+      c.font = font(20, r.own ? 900 : 700);
+      c.textAlign = 'right';
+      c.fillText(`${i + 1}.`, x + 52, y + 1);
+      c.textAlign = 'left';
+      if (r.color && !r.own) { c.fillStyle = r.color; c.beginPath(); c.arc(x + 72, y - 1, 7, 0, TAU); c.fill(); c.fillStyle = '#fff'; }
+      c.fillText(r.name, x + (r.color && !r.own ? 88 : 66), y + 1, 230);
+      c.textAlign = 'right';
+      c.fillText(num(r.total), x + wide - 24, y + 1);
+    });
+    if (s.e && before !== null && before !== at) {
+      const up = before - at;
+      pill(c, x + wide + 66, top + 8 + row * (pick.indexOf(at) + 0.5), `${up > 0 ? 'awans' : 'spadek'} o ${Math.abs(up)}`, up > 0 ? '#167a45' : '#a8324a', 18);
+    }
+    c.restore();
+  }
+
+  /** Kto właśnie trąbi z trybun. */
+  function drawFans(c, frame) {
+    fans.forEach((age, i) => {
+      if (age > 1.2) return;
+      fans[i] = age + frame.dt;
+      if (!frame.names[i]) return;
+      c.save();
+      c.globalAlpha = Math.min(1, (1.2 - age) * 4);
+      pill(c, WORLD.w - 150, WORLD.h - 60 - i * 40 + Math.sin(age * 22) * 2, `${frame.names[i]} kibicuje`, SHADE[i], 20, Math.min(1, 0.6 + age * 5));
+      c.restore();
+    });
+  }
+
+  /** Między skokami obraz wychodzi z ciemności, zamiast przelatywać całą skocznię z powrotem. */
+  function drawDip(c) {
+    const k = clamp(1 - since / 0.4, 0, 1);
     if (k <= 0) return;
     c.save();
     c.globalAlpha = k;
-    c.fillStyle = '#28315f';
+    c.fillStyle = '#141b45';
     c.fillRect(cam.left - 20, cam.top - 20, cam.right - cam.left + 40, cam.bottom - cam.top + 40);
     c.restore();
   }
 
   return { resize, event, draw, look };
+}
+
+/** Karta skoczni w wyborze i w karierze. */
+export function drawStage(canvas, index, { hidden = false } = {}) {
+  const g = canvas.getContext('2d');
+  const { width: w, height: h } = canvas;
+  g.clearRect(0, 0, w, h);
+  g.save();
+  g.beginPath(); g.roundRect(0, 0, w, h, h * 0.09); g.clip();
+  if (index === null) {
+    g.fillStyle = '#4b568c'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffd257'; g.font = `900 ${h * 0.7}px Grandstander, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', w / 2, h * 0.56);
+  } else paintCard(g, w, h, index);
+  if (hidden) { g.fillStyle = 'rgba(36,46,88,.88)'; g.fillRect(0, 0, w, h); }
+  g.restore();
+  if (hidden) padlock(g, w / 2, h / 2, h * 0.17);
+}
+
+function padlock(g, x, y, r) {
+  g.save(); g.translate(x, y); g.strokeStyle = '#c4cff2'; g.lineWidth = r * 0.34; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(-r * 0.56, 0); g.lineTo(-r * 0.56, -r * 0.5); g.arc(0, -r * 0.5, r * 0.56, Math.PI, 0); g.lineTo(r * 0.56, 0); g.stroke();
+  g.fillStyle = '#c4cff2'; g.beginPath(); g.roundRect(-r, -r * 0.1, r * 2, r * 1.5, r * 0.3); g.fill(); g.fillStyle = '#2b355f'; g.beginPath(); g.arc(0, r * 0.5, r * 0.24, 0, TAU); g.fill(); g.restore();
 }

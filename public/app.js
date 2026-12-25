@@ -95,6 +95,11 @@ function beatRival(game, rival, [mine, theirs]) {
 // ---------- kariera: gra z polami stages i garage w game.json ----------
 
 const careerOf = (game) => readCareer(store.get(`career.${game.id}`), game);
+const upper = (text) => text[0].toUpperCase() + text.slice(1);
+/** Jak gra nazywa swoje trasy (pole place w game.json): mianownik, biernik, dopełniacz i pytanie przy wyborze. */
+const placeOf = (game) => ({ nom: 'trasa', acc: 'trasę', gen: 'trasy', ask: 'Którą trasą?', ...game.place });
+/** Czy wynik to miejsce w stawce. W grze z polem points ludzie liczą między sobą punkty, a stawka jest tylko w karierze. */
+const placed = (game, career) => !!game.field && (career || !game.points);
 const saveCareer = (game, career) => store.set(`career.${game.id}`, JSON.stringify(career));
 const zl = (n) => `${String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0')}\u00a0zł`;
 
@@ -188,7 +193,8 @@ async function beginPlay({ mode, game, bots = null, slot = 0, players = 2, n = 0
   app.attract = null;
   const rival = (!cup && game.rivals?.find((r) => r.id === bots)) || null;
   route ??= stageFor(game, pick, last);
-  const setup = { stage: route, car: career ? careerOf(game).car : null };
+  const own = career && careerOf(game);
+  const setup = own ? { stage: route, career: true, pace: own.pace, car: game.garage ? own.car : null } : { stage: route, car: null };
   const view = mod.client.createView({ audio, calm, game, rival, champion: mode !== 'net' && isChampion(game) });
   const onEvent = (e) => view.event(e);
   const play = { mode, game, bots, rival, slot, id, cup, pick, stage: route, career, view, shownCount: null, overAt: 0, lastStatus: null };
@@ -204,7 +210,7 @@ async function beginPlay({ mode, game, bots = null, slot = 0, players = 2, n = 0
     if (mode === 'duo') play.slot = null;
   }
   play.players = players;
-  play.score = Array(players).fill(game.field ? null : 0);
+  play.score = Array(players).fill(placed(game, career) ? null : 0);
   app.play = play;
   if (rival) app.lastRival = rival.id;
   // Pierwsza gra turnieju czeka, aż wszyscy przeczytają zasady. Zasady następnych są przy tabeli wyników.
@@ -333,27 +339,28 @@ function frame(now) {
   }
 }
 
-/** W grze z pełną stawką (field w game.json) zamiast punktów liczy się miejsce, także wśród aut komputera. */
-const shownScore = (game, value) => (game.field ? `${game.field - value}.` : value);
+/** W grze z pełną stawką (field w game.json) zamiast punktów liczy się miejsce, także wśród zawodników komputera. */
+const shownScore = (p, value) => (placed(p.game, p.career) ? `${p.game.field - value}.` : Number.isInteger(value) ? value : value.toFixed(1).replace('.', ','));
 
 /** Gry dla dwóch osób mają duży wynik po bokach, gry grupowe rząd plakietek u góry. */
 function buildHud(p) {
   const party = isParty(p.game);
   $('#game').classList.toggle('party', party);
-  $('#game').classList.toggle('field', !!p.game.field);
+  const field = placed(p.game, p.career);
+  $('#game').classList.toggle('field', field);
   $('#hud').className = party ? 'chips' : 'sides';
-  $('#hud').hidden = !!p.game.field && p.mode !== 'net'; // miejsce każdego gracza widać wtedy w jego kadrze
+  $('#hud').hidden = p.career || (field && p.mode !== 'net'); // miejsce każdego gracza widać wtedy w jego kadrze
   $('#hud').replaceChildren(...Array.from({ length: p.players }, (_, i) => h('div', { class: party ? 'chip' : `side ${i ? 'right' : 'left'}`, style: `--c:var(--p${i + 1})` },
-    h('span', { class: 'name' }), h('span', { class: 'score' }, p.game.field ? '–' : '0'))));
+    h('span', { class: 'name' }), h('span', { class: 'score' }, field ? '–' : '0'))));
 }
 
 function updateHud(p, now) {
   const { status, count, score } = p.session.info;
   score.forEach((value, i) => {
-    if (p.score[i] === value || (p.game.field && status === 'countdown')) return; // na starcie nie ma jeszcze miejsc
+    if (p.score[i] === value || (placed(p.game, p.career) && status === 'countdown')) return; // na starcie nie ma jeszcze miejsc
     const el = $('#hud').children[i]?.querySelector('.score');
     if (!el) return;
-    el.textContent = shownScore(p.game, value);
+    el.textContent = shownScore(p, value);
     el.classList.remove('bump');
     void el.offsetWidth;
     if (value > p.score[i]) el.classList.add('bump');
@@ -369,7 +376,7 @@ function updateHud(p, now) {
   if (status !== p.lastStatus) {
     p.lastStatus = status;
     p.overAt = status === 'over' ? now : 0;
-    if (status === 'over' && p.cup) p.cup = scoreCup(p.cup, score, p.session.info.winner);
+    if (status === 'over' && p.cup) p.cup = scoreCup(p.cup, score, p.session.info.winner, p.game.span);
     if (status === 'over' && p.rival && p.session.info.winner === 0) {
       p.crowned = beatRival(p.game, p.rival, score);
       app.lastRival = null; // na kartach czeka już następny
@@ -381,7 +388,7 @@ function updateHud(p, now) {
     render();
   }
   // Chwila na radość, zanim wynik zasłoni ekran
-  if (status === 'over' && !p.showResult && now - p.overAt > (cupOf(p) ? 2600 : 1900)) {
+  if (status === 'over' && !p.showResult && now - p.overAt > (p.game.points ? 4200 : cupOf(p) ? 2600 : 1900)) { // noty trzeba zdążyć przeczytać
     p.showResult = true;
     const cup = cupOf(p);
     if (cup && cupOver(cup)) showPodium(p, cup);
@@ -519,8 +526,15 @@ function select(game) {
 
 function renderHelp(game, mode) {
   const labels = { left: ['←', 'A'], right: ['→', 'D'], up: ['↑', 'W'], down: ['↓', 'S'], a: ['Enter', 'Spacja'], b: ['Prawy Shift', 'Lewy Shift'] };
-  const solo = { ...Object.fromEntries(Object.entries(labels).map(([k, v]) => [k, v[0]])), a: 'Spacja', b: 'Shift' };
-  const row = (who, col) => h('span', {}, who && `${who}: `, ...game.keys.flatMap((k) => [...k.buttons.map((b) => h('kbd', {}, col === null ? solo[b] : labels[b][col])), ` ${k.label}  `]));
+  const caps = (list) => list.map((x) => h('kbd', {}, x));
+  // W pojedynkę działają oba zestawy naraz: WSAD i strzałki
+  const both = (buttons) => {
+    const ways = ['up', 'left', 'down', 'right'].filter((b) => buttons.includes(b));
+    const keys = [1, 0].map((col) => ways.map((b) => labels[b][col]));
+    const extra = buttons.filter((b) => b === 'a' || b === 'b').map((b) => (b === 'a' ? 'Spacja' : 'Shift'));
+    return [...caps(keys[0]), keys[0].length > 0 && h('i', {}, 'lub'), ...caps(keys[1]), keys[0].length > 0 && extra.length > 0 && h('i', {}, 'lub'), ...caps(extra)].filter(Boolean);
+  };
+  const row = (who, col) => h('span', {}, who && `${who}: `, ...game.keys.map((k) => h('span', { class: 'use' }, ...(col === null ? both(k.buttons) : caps(k.buttons.map((b) => labels[b][col]))), ` ${k.label}`)));
   $('#help').classList.remove('off');
   $('#help').replaceChildren(...(mode === 'duo' ? [row('Pierwsza osoba', 1), row('Druga osoba', 0)] : [row('', null)]));
 }
@@ -566,7 +580,7 @@ function currentDialog() {
   const who = names();
   const over = status === 'over' && p.showResult;
   const result = over && (cup ? cupResult(p, cup, who, winner) : isParty(p.game)
-    ? { title: `Wygrywa ${who[winner]}!`, table: who.map((name, i) => ({ name, score: score[i], i })).sort((a, b) => (b.i === winner) - (a.i === winner) || b.score - a.score).map((r) => ({ ...r, score: shownScore(p.game, r.score) })), note: p.game.stages && `Trasa: ${p.game.stages[p.stage].name}` }
+    ? { title: `Wygrywa ${who[winner]}!`, table: who.map((name, i) => ({ name, score: score[i], i })).sort((a, b) => (b.i === winner) - (a.i === winner) || b.score - a.score).map((r) => ({ ...r, score: shownScore(p, r.score) })), note: p.game.stages && `${upper(placeOf(p.game).nom)}: ${p.game.stages[p.stage].name}` }
     : { title: `Wygrywa ${who[winner]}!`, result: score });
 
   if (p.mode === 'net') {
@@ -592,7 +606,7 @@ function currentDialog() {
     const again = () => beginPlay({ mode: p.mode, game: p.game, bots: p.bots, pick: p.pick, career: p.career });
     if (p.rival) return rivalResult(p, result, winner === 0, again);
     if (p.career) return careerResult(p, again);
-    const change = (p.bots !== null || p.game.stages) && [p.game.stages ? 'Inna trasa' : 'Zmień poziom', () => { endPlay(); app.ask = p.mode; render(); }];
+    const change = (p.bots !== null || p.game.stages) && [p.game.stages ? `Inna ${placeOf(p.game).nom}` : 'Zmień poziom', () => { endPlay(); app.ask = p.mode; render(); }];
     const title = !isParty(p.game) && p.mode === 'solo' && winner === 1 ? 'Tym razem bot' : result.title;
     return { ...result, title, acts: [['Jeszcze raz', again], change, ['Wróć do menu', leavePlay]].filter(Boolean) };
   }
@@ -628,21 +642,27 @@ function rivalDialog(game) {
   };
 }
 
-/** Kariera: dziesięć tras po kolei. Zamknięta jest każda za tą, na której nie było jeszcze podium. */
+/** Kariera: trasy po kolei. Zamknięta jest każda za tą, na której nie było jeszcze podium. */
 function careerDialog(game) {
   const career = careerOf(game);
   const open = openStage(career);
   const last = app.lastStage ?? open;
+  const { nom, acc } = placeOf(game);
+  const faster = () => { audio.ui(); saveCareer(game, { ...career, pace: (career.pace + 1) % game.paces.length }); render(); };
   return {
-    title: 'Kariera', plain: true, esc: closeAsk, focus: Math.min(last, open), canvas: [264, 176], grid: 'five',
-    text: `${isMaster(career) ? 'Puchar stoi na półce.' : 'Miejsce na podium otwiera następną trasę.'} Twoje auto: ${game.garage[career.car].name}.`,
+    title: 'Kariera', plain: true, esc: closeAsk, focus: Math.min(last, open), canvas: [264, 176], grid: game.stages.length % 5 ? 'four' : 'five',
+    text: `${isMaster(career) ? 'Puchar stoi na półce.' : `Miejsce na podium otwiera następną ${acc}.`}${game.garage ? ` Twoje auto: ${game.garage[career.car].name}.` : ''}`,
     cards: game.stages.map((stage, i) => ({
-      name: i > open ? '?' : stage.name, about: stage.about, hidden: i > open, label: 'Zamknięta trasa',
-      mark: career.places[i] ? `${career.places[i]}. miejsce` : i === open ? 'nowa trasa' : '', good: career.places[i] > 0 && career.places[i] <= TOP,
+      name: i > open ? '?' : stage.name, about: stage.about, hidden: i > open, label: `Zamknięta ${nom}`,
+      mark: career.places[i] ? `${career.places[i]}. miejsce` : i === open ? `nowa ${nom}` : '', good: career.places[i] > 0 && career.places[i] <= TOP,
       draw: (canvas) => loadGame(game.id).then(({ client }) => client.drawStage(canvas, i, { hidden: i > open })).catch(console.error),
       run: () => { audio.ui(); app.lastStage = i; beginPlay({ mode: 'solo', game, pick: i, career: true }); },
     })),
-    acts: [[`Garaż (${zl(career.cash)})`, () => { audio.ui(); app.ask = 'garage'; render(); }], ['Wróć', closeAsk]],
+    acts: [
+      game.garage && [`Garaż (${zl(career.cash)})`, () => { audio.ui(); app.ask = 'garage'; render(); }],
+      game.paces && [`Rywale: ${game.paces[career.pace]}`, faster],
+      ['Wróć', closeAsk],
+    ].filter(Boolean),
   };
 }
 
@@ -673,14 +693,17 @@ function garageDialog(game) {
 
 function careerResult(p, again) {
   const { career, place, prize, secret, opened, crowned } = p.outcome;
+  const { nom, acc, gen } = placeOf(p.game);
+  const { sim, match } = p.session;
   const go = (ask) => () => { endPlay(); app.ask = ask; render(); };
   const next = opened !== null && [`Dalej: ${p.game.stages[opened].name}`, () => { app.lastStage = opened; beginPlay({ mode: 'solo', game: p.game, pick: opened, career: true }); }];
   const finale = p.stage === p.game.stages.length - 1;
-  const hint = place > TOP && !isMaster(career) && p.stage === openStage(career) ? `Miejsce na podium ${finale ? 'daje puchar' : 'otwiera następną trasę'}.` : null;
+  const hint = place > TOP && !isMaster(career) && p.stage === openStage(career) ? `Miejsce na podium ${finale ? 'daje puchar' : `otwiera następną ${acc}`}.` : null;
   return {
-    title: crowned ? 'Puchar jest twój!' : `${place}. miejsce`, text: `Nagroda: ${zl(prize)}${secret ? ', w tym premia za skrytkę' : ''}`,
-    note: crowned ? p.game.champion : opened !== null ? `Otwarta nowa trasa: ${p.game.stages[opened].name}` : hint,
-    acts: [next, ['Jeszcze raz', again], ['Garaż', go('garage')], ['Wybór trasy', go('solo')], ['Wróć do menu', leavePlay]].filter(Boolean),
+    title: crowned ? 'Puchar jest twój!' : `${place}. miejsce`,
+    text: p.game.garage ? `Nagroda: ${zl(prize)}${secret ? ', w tym premia za skrytkę' : ''}` : sim.summary?.(match.state),
+    note: crowned ? p.game.champion : opened !== null ? `Otwarta nowa ${nom}: ${p.game.stages[opened].name}` : hint,
+    acts: [next, ['Jeszcze raz', again], p.game.garage && ['Garaż', go('garage')], [`Wybór ${gen}`, go('solo')], ['Wróć do menu', leavePlay]].filter(Boolean),
   };
 }
 
@@ -692,7 +715,7 @@ function stageDialog(game, mode) {
   };
   const card = (name, about, i) => ({ name, about, mark: '', draw: (canvas) => loadGame(game.id).then(({ client }) => client.drawStage(canvas, i)).catch(console.error), run: () => ride(i) });
   return {
-    title: 'Którą trasą?', plain: true, esc: closeAsk, focus: 0, canvas: [264, 176], grid: 'six',
+    title: placeOf(game).ask, plain: true, esc: closeAsk, focus: 0, canvas: [264, 176], grid: 'six',
     cards: [card('Losowa', 'Niech los wybierze za was.', null), ...game.stages.map((s, i) => card(s.name, s.about, i))],
     acts: [['Wróć', closeAsk]],
   };
@@ -715,7 +738,7 @@ function nextLocal(p) {
 function introDialog(p) {
   const cup = cupOf(p);
   const list = cup.games.map((id) => games.find((g) => g.id === id).title).join(', ');
-  const rule = cup.kind === TRIO.id ? 'Zwycięzca konkurencji dostaje 100 punktów, a przegrany tyle, jaki procent jego wyniku uzbierał.' : 'Ostatnia gra liczy się podwójnie.';
+  const rule = cup.kind === TRIO.id ? 'Zwycięzca konkurencji dostaje 100 punktów, a przegrany tym mniej, im dalej został w tyle.' : 'Ostatnia gra liczy się podwójnie.';
   return {
     title: `Na początek: ${p.game.title}`, text: p.game.description, note: `Plan: ${list}. ${rule}`,
     acts: [['Gramy', closeIntro], ['Wróć do menu', leavePlay]],
@@ -745,7 +768,8 @@ function inviteDialog() {
   const p = app.play;
   if (!proposal || seat === null || p?.mode === 'net') return null;
   const game = entries.find((g) => g.id === proposal.game);
-  const route = game.stages && (proposal.stage === null ? 'trasa losowa' : `trasa ${game.stages[proposal.stage].name}`);
+  const { nom } = placeOf(game);
+  const route = game.stages && (proposal.stage === null ? `${nom} losowa` : `${nom} ${game.stages[proposal.stage].name}`);
   const what = game === CUP ? `Turniej, ${proposal.short ? 'trzy gry' : 'wszystkie gry'}` : route ? `${game.title}, ${route}` : game.title;
   const nameOf = (s) => players[s]?.name ?? '';
   if (proposal.by === seat) {

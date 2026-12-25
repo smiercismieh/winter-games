@@ -5,6 +5,7 @@
   "accent": "#a8481c",
   "players": { "min": 2, "max": 4 },
   "field": 20,
+  "paces": ["spokojni", "ostrzy", "bezlitośni"],
   "keys": [
     { "buttons": ["up", "down"], "label": "gaz i hamulec" },
     { "buttons": ["left", "right"], "label": "skręt" },
