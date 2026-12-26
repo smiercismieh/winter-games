@@ -1,5 +1,6 @@
 // Rywale za Halnym. Te same klawisze i ta sama fizyka co u człowieka, ale umieją to, czego nie umie nikt przed nimi:
 // policzyć wystawę razem z atakiem, blokować, grać od ściany, celować zagrywką i zmienić zdanie w powietrzu.
+// Kolędnicy (trzecia szóstka) widzą do tego twój blok: grają nad nim, obok niego albo czekają, aż z niego spadniesz.
 import { BTN } from '../../shared/constants.js';
 import { BALL_G as GRAVITY, BALL_R, BLOB, GROUND, HOME, JUMP_V, MAX_TOUCHES, NET, RUN_V, WORLD, contact, forceOf, launch, moveBall, moveBlob } from './sim.js';
 
@@ -16,9 +17,14 @@ const AT_NET = NET.r + BLOB.bodyR + 1;
  * near: jak daleko od siatki wystawia, set: chęć do wystawy, tempo: chęć do ataku od razu, bank: do gry od ściany, high: do ścięcia z samej góry
  * block: jak często idzie blokować, guard: jak bardzo ustawia się pod atak, habit: czy pamięta, gdzie zwykle stoisz
  * late: czy w powietrzu zmienia zdanie, gdy widzi, dokąd biegniesz, mix: jak często zamiast w głąb woli zagrać pod siatkę
+ * dodge: jak bardzo liczy się z blokiem, camp: jak często sam staje przy siatce i skacze razem z tobą, fake: jak często skacze na niby
+ * sky: jak często gra pod niebo, cord: chęć do piłek po taśmie, learn: do miejsc, w których już nie zdążyłeś, tire: czy męczy się w długiej wymianie
  * Premie są w tickach, o które spóźni się rywal.
  */
-const BASE = { react: 8, blur: 4, slip: 0.05, serve: 0.5, near: 110, set: 0, tempo: 0, bank: 0, high: 0, block: 0, guard: 0, habit: 0, late: false, mix: 0 };
+const BASE = {
+  react: 8, blur: 4, slip: 0.05, serve: 0.5, near: 110, set: 0, tempo: 0, bank: 0, high: 0, block: 0, guard: 0, habit: 0, late: false, mix: 0,
+  dodge: 0, camp: 0, fake: 0, sky: 0, cord: 0, learn: 0, tire: 1,
+};
 
 /** Kolejność jak w game.json. Siły i stylów pilnuje tests/siatkogluty.test.js. */
 export const MASTERS = {
@@ -28,19 +34,29 @@ export const MASTERS = {
   dzwonnik: { react: 6, blur: 1.5, slip: 0.02, serve: 0.8, near: 60, set: 4, high: 6, guard: 1 },
   lis: { react: 5, blur: 1.2, slip: 0.012, serve: 0.9, guard: 1, habit: 1, late: true, mix: 0.35 },
   zima: { react: 4.5, blur: 0.6, slip: 0.005, serve: 1, block: 0.04, guard: 1, habit: 1, late: true, mix: 0.15 },
+  turon: { react: 7, blur: 3.2, slip: 0.055, serve: 0.9, guard: 1, habit: 1, late: true, mix: 0.2, dodge: 1, camp: 0.25, fake: 1 },
+  gwiazdor: { react: 7, blur: 3, slip: 0.058, serve: 0.9, guard: 1, habit: 1, late: true, dodge: 1, camp: 0.25, sky: 0.7 },
+  smierc: { react: 4.4, blur: 0.45, slip: 0.006, serve: 0.9, guard: 1, habit: 1, late: true, dodge: 1, camp: 0.5, tire: 0 },
+  diabel: { react: 5.7, blur: 1.4, slip: 0.03, serve: 0.9, guard: 1, habit: 1, late: true, dodge: 1, camp: 0.3, cord: 48 },
+  aniol: { react: 5, blur: 1.4, slip: 0.024, serve: 1, guard: 1, habit: 1, late: true, dodge: 1, camp: 0.35, learn: 90 },
+  herod: { react: 4.5, blur: 1, slip: 0.014, serve: 1, guard: 1, habit: 1, late: true, dodge: 1, camp: 0.45, fake: 0.4, sky: 0.15, cord: 15, learn: 15 },
 };
 
+/** id: nazwa z MASTERS albo własny zestaw umiejętności (tak robi model człowieka w testach). */
 export function createMaster(seed, id) {
-  const m = { master: true, ...BASE, ...MASTERS[id], rng: seed >>> 0 || 7, touch: '', ready: 0, dx: 0, job: null, plan: null, serveAt: null, wall: false, usual: 0, soft: 0, length: 0, air: null, hold: 0 };
+  const m = { master: true, ...BASE, ...(MASTERS[id] ?? id), rng: seed >>> 0 || 7, touch: '', ready: 0, dx: 0, job: null, plan: null, serveAt: null, wall: false, usual: 0, soft: 0, length: 0, air: null, hold: 0 };
+  m.taste = !!(m.sky || m.cord || m.learn);
+  if (m.dodge) Object.assign(m, { blocks: 0.35, lag: 6, saw: 0, weak: [0.3, 0.3, 0.3, 0.3, 0.3], shot: null });
   warmUp(m);
   return m;
 }
 
 /** Pierwsze liczenie ataku trwa 10 ms, kolejne poniżej 1 ms. Lepiej, żeby to pierwsze wypadło przed meczem niż przy piłce. */
-let warm = false;
+const warm = {};
 function warmUp(m) {
-  if (warm) return;
-  warm = true;
+  const kind = `${m.dodge > 0}${m.cord > 0}`;
+  if (warm[kind]) return;
+  warm[kind] = true;
   for (let i = 0; i < 24; i++) {
     const ball = { x: 420 + i * 6, y: 560, vx: 60, vy: -1300 };
     strike(ball, flight(ball), 400, 0, m, HOME[1]);
@@ -65,13 +81,18 @@ export function master(s, side, m) {
     m.ready = s.t + (mine ? 3 : Math.round(m.react * (1 + rand(m))));
     // W długiej wymianie każdy się męczy, więc cierpliwość popłaca, a mecz nie trwa bez końca
     m.length = s.phase === 'serve' ? 0 : m.length + 1;
-    const tired = 1 + Math.max(0, m.length - 8) / 12;
+    const tired = 1 + (m.tire * Math.max(0, m.length - 8)) / 12;
     const slip = rand(m) < m.slip * tired ? 26 + rand(m) * 26 : 0;
     m.dx = (rand(m) + rand(m) + rand(m) - 1.5) * 1.6 * m.blur * tired + (rand(m) < 0.5 ? -slip : slip);
     m.wall = !mine && rand(m) < m.block;
     if (mine) m.usual += (foe.x - HOME[1 - side] - m.usual) * 0.3; // gdzie zwykle czekasz na jego odbicie
     m.soft = rand(m) < m.mix ? 9 : 0;
+    if (m.dodge) remember(s, side, m, mine);
+    if (m.camp) m.front = !mine && rand(m) < m.camp ? 5 + Math.floor(rand(m) * 5) : 0;
+    if (m.sky) m.lob = rand(m) < m.sky ? 18 : 0;
+    if (m.fake) m.trick = rand(m) < m.fake;
   }
+  if (m.dodge) watch(s, side, m);
 
   if (s.phase === 'dead') return walk(me, HOME[side], 14);
   if (s.phase === 'serve') return s.server === side ? serve(s, side, m) : walk(me, HOME[side], 14);
@@ -92,11 +113,44 @@ export function master(s, side, m) {
     const k = s.t - plan.at;
     if (k >= 0 && k < 3) { m.air = { from: plan.from, dir: plan.dir, t: s.t, at: -9 }; return BTN.up | (plan.from <= 0 ? press(plan.dir, side) : 0); }
     if (k >= 3) { m.plan = null; m.job = null; return 0; }
+    if (m.trick && k <= -HOP - 2 && s.ball.y < GROUND - 330 && s.ball.vy < 900) {
+      // Skok na niby: krótki podskok, zanim przyjdzie pora na prawdziwy
+      m.trick = false;
+      m.air = { fake: plan.x };
+      return BTN.up | walk(me, plan.x, 4.3);
+    }
   }
   return walk(me, plan.x, 4.3);
 }
 
 // ---------- myślenie: skąd i jak odbić ----------
+
+/** Wyciąga wnioski przy kolejnym odbiciu: czy blokujesz i skąd piłka do niego wróciła. */
+function remember(s, side, m, mine) {
+  if (!mine) return;
+  if (s.blobs[side].y < GROUND - 60) m.blocks += (m.saw - m.blocks) * 0.4;
+  m.saw = 0;
+  learn(m, 0);
+  if (s.phase !== 'rally') return;
+  const end = outcome(s.ball, side, 0);
+  if (end.over) m.shot = zone(end.x, end.bank);
+}
+
+/** weak: jak często piłka zagrana w dane pole nie wraca. */
+function learn(m, missed) {
+  if (m.shot !== null) m.weak[m.shot] += (missed - m.weak[m.shot]) * 0.3;
+  m.shot = null;
+}
+
+/** Patrzy, czy skaczesz do bloku i kto zdobył punkt. */
+function watch(s, side, m) {
+  const foe = s.blobs[1 - side];
+  if (s.phase === 'rally' && s.blobs[side].y < GROUND && onSide(s.ball.x, side) && foe.y < GROUND - 40 && Math.abs(foe.x - NET.x) < 170) m.saw = 1;
+  if (s.phase === 'dead') learn(m, s.server === side ? 1 : 0);
+}
+
+/** Pole po stronie rywala, licząc od siatki, a osobno piłki od ściany. */
+const zone = (x, bank) => (bank ? 4 : Math.min(3, Math.floor(Math.abs(x - NET.x) / 170)));
 
 /** Lot piłki tick po ticku, aż do ziemi. */
 function flight(from, max = 130) {
@@ -119,15 +173,18 @@ function outcome(from, side, foe) {
   const p = { x: from.x, y: from.y, vx: from.vx, vy: from.vy };
   let late = Infinity;
   let bank = false;
+  let cord = false;
   for (let k = 1; k <= 120; k++) {
     const vx = p.vx;
+    const vy = p.vy;
     for (let n = 0; n < SUB; n++) moveBall(p, null);
+    if (vy > 0 && p.vy < vy && p.y < NET.top) cord = true;
     if (vx * p.vx < 0 && !onSide(p.x, side) && p.y < OVERHEAD) bank = true;
     if (p.y < STAND_Y) continue;
     if (onSide(p.x, side)) return { over: false, x: p.x, k };
     const dy = Math.max(0, GROUND - BLOB.headY - p.y);
     late = Math.min(late, (Math.abs(p.x - foe) - Math.sqrt(REACH * REACH - dy * dy)) / STEP - k);
-    if (p.y + BALL_R >= GROUND) return { over: true, late, k, x: p.x, bank };
+    if (p.y + BALL_R >= GROUND) return { over: true, late, k, x: p.x, bank, cord, top: from.vy < 0 ? from.y - (from.vy * from.vy) / (2 * GRAVITY) : from.y };
   }
   return { over: false, x: from.x, k: 120 };
 }
@@ -160,7 +217,7 @@ function glance(x, y, vx, vy, side, foe) {
     const dy = Math.max(0, GROUND - BLOB.headY - at(t));
     late = Math.min(late, (Math.abs(px - foe) - Math.sqrt(Math.max(0, REACH * REACH - dy * dy))) / STEP - t * 60);
   }
-  return { over: true, late, bank, k: t2 * 60, x: px };
+  return { over: true, late, bank, cord: false, k: t2 * 60, x: px, top: vy < 0 ? y - (vy * vy) / (2 * GRAVITY) : y };
 }
 
 /** Odbicie z ziemi, gdy stoję w x. */
@@ -205,7 +262,7 @@ function study(s, side, m, foe) {
     if (!q) return;
     if (q.end.over) {
       // Liczy się najgorsze z trzech sąsiednich miejsc, bo stopy nigdy nie stoją co do piksela
-      const near = [row[i - 1], row[i + 1]].map((p) => (p?.end.over ? value(p.end, m) : NEVER));
+      const near = [row[i - 1], row[i + 1]].map((p) => (p?.end.over ? value(p.end, m) + (q.end.cord && !p.end.cord ? m.cord : 0) : NEVER));
       const score = Math.min(value(q.end, m), ...near.map((v) => (v === NEVER ? -40 : v + 3)));
       if (!job.best || score > job.best.score) job.best = { x: q.x, score, kind: 'pass' };
     } else if (used < MAX_TOUCHES - 1 && q.end.k > 40) {
@@ -237,7 +294,10 @@ function think(s, side, m, foe) {
   }
 }
 
-const value = (end, m) => end.late + (end.bank ? m.bank : 0) + (Math.abs(end.x - NET.x) < 260 ? m.soft : 0);
+const value = (end, m) => (end.blocked ?? end.late + (end.bank ? m.bank : 0) + (Math.abs(end.x - NET.x) < 260 ? m.soft : 0) + (m.taste ? taste(end, m) : 0));
+
+/** Upodobania kolędników. */
+const taste = (end, m) => (end.cord ? m.cord : 0) + (m.lob ? m.lob * Math.max(0, Math.min(3, (190 - end.top) / 100)) : 0) + (m.learn ? m.learn * (m.weak[zone(end.x, end.bank)] - m.weak.reduce((a, b) => a + b) / m.weak.length) : 0);
 
 // ---------- atak z wyskoku ----------
 
@@ -256,7 +316,10 @@ const JUMPS = [[1, 0], [1, 6], [1, 11], [1, 16], [0, 0], [-1, 4], [-1, 10], [-1,
 /** Najlepszy atak z danej piłki dla gluta, który zaczyna w `x0`. at: za ile ticków skoczyć. */
 function strike(from, track, x0, side, m, foe) {
   const toNet = side ? -1 : 1;
+  const risk = m.dodge * (m.blocks ?? 0);
   const top = [];
+  const tape = []; // zagrania po taśmie mają własną listę, bo na wspólnej przegrywałyby z pewniejszymi
+  let tries = 0;
   for (const { dir, from: when, path } of JUMPS) {
     for (let at = 1; at < track.length - 8; at += 2) {
       for (let k = 8; k < path.length && at + k < track.length; k++) {
@@ -273,10 +336,15 @@ function strike(from, track, x0, side, m, foe) {
           if (keepIn(x, side) !== x || (Math.abs(x - x0) - 5) / STEP > at - 3) continue;
           const hit = { x: ball.x, y: ball.y, vx: 0, vy: 0 };
           launch(hit, (toNet * dx) / r, dy / r, forceOf(path[k].push, dx / r));
-          const end = glance(hit.x, hit.y, hit.vx, hit.vy, side, foe);
+          let end = glance(hit.x, hit.y, hit.vx, hit.vy, side, foe);
+          if (!end && m.cord && tries < 90 && grazes(hit, toNet) && ++tries % 2) {
+            end = outcome(hit, side, foe);
+            if (end.over && end.cord) tape.push({ x, at, dir, from: when, score: value(end, m), steep: 0 });
+            continue;
+          }
           if (!end) continue;
           const steep = m.high * Math.max(0, (GROUND - ball.y - 330) / 100) * (dir > 0 ? 1 : 0);
-          const score = value(end, m) + steep;
+          const score = value(end, m) + steep - (risk && !end.cord && caught(hit, side, k - m.lag) ? risk * 40 : 0);
           if (top.length < 5 || score > top[top.length - 1].score) {
             top.push({ x, at, dir, from: when, score, steep });
             top.sort((a, b) => b.score - a.score);
@@ -286,13 +354,19 @@ function strike(from, track, x0, side, m, foe) {
       }
     }
   }
+  if (tape.length) top.push(...tape.sort((a, b) => b.score - a.score).slice(0, 5));
   // Zarys jest z grubsza, więc najlepsze pomysły odgrywa jeszcze raz co do podkroku, także z krzywym ustawieniem
+  const miss = m.cord ? -40 - m.cord : -40; // im bardziej kusi taśma, tym pewniejsze musi być zagranie
   let best = null;
   for (const plan of top) {
     let sum = 0;
     for (const off of [0, -4, 4]) {
       const end = leap(from, track, plan, plan.x + off, side, foe);
-      sum += end?.over ? Math.min(40, value(end, m)) + plan.steep : -40;
+      const free = end?.over ? Math.min(40, value(end, m)) + plan.steep : miss;
+      if (risk && end?.over) {
+        const met = leap(from, track, plan, plan.x + off, side, NET.x + toNet * 90, { x: NET.x + toNet * AT_NET, wait: m.lag });
+        sum += free * (1 - risk) + risk * (met?.over ? Math.min(40, value(met, m)) + plan.steep : miss);
+      } else sum += free;
     }
     const score = sum / 3;
     if (!best || score > best.score) best = { x: plan.x, at: plan.at, dir: plan.dir, from: plan.from, score, kind: 'strike' };
@@ -300,18 +374,50 @@ function strike(from, track, x0, side, m, foe) {
   return best;
 }
 
+const BLOCK = (() => { // wysokość blokującego w kolejnych tickach
+  const b = { x: NET.x + AT_NET, y: GROUND, vx: 0, vy: -JUMP_V, push: 0 };
+  const list = [];
+  while (b.y < GROUND || !list.length) {
+    for (let n = 0; n < SUB; n++) moveBlob(b, BTN.up, 1, null);
+    list.push(b.y);
+  }
+  return list;
+})();
+
+/** Czy piłka zahaczy o czubek siatki. */
+function grazes(ball, toNet) {
+  if (ball.vx * toNet < 60) return false;
+  const time = (NET.x - ball.x) / ball.vx;
+  const vy = ball.vy + GRAVITY * time;
+  const gap = ((NET.top - ball.y - (ball.vy + vy) * time / 2) * Math.abs(ball.vx)) / Math.hypot(ball.vx, vy);
+  return gap < BALL_R + NET.r && gap > 20;
+}
+
+/** Czy piłkę po ataku złapie blokujący, który jest w powietrzu od `t` ticków. Z grubsza, w trzech miejscach. */
+function caught(ball, side, t) {
+  const toNet = side ? -1 : 1;
+  for (const d of [-20, 35, 95]) {
+    const time = ((NET.x - ball.x) * toNet + d) / (ball.vx * toNet);
+    const y = ball.y + ball.vy * time + GRAVITY * time * time / 2;
+    const foe = BLOCK[Math.round(t + time * 60)] ?? GROUND;
+    for (const [h, r] of PARTS) if (Math.hypot(d - AT_NET, y - foe + h) < r) return true;
+  }
+  return false;
+}
+
 /** Odgrywa skok z planu i zwraca, co stanie się z piłką. */
-function leap(from, track, plan, x, side, foe) {
+function leap(from, track, plan, x, side, foe, wall = null) {
   const start = plan.at ? track[plan.at - 1] : from;
   const ball = { x: start.x, y: start.y, vx: start.vx, vy: start.vy };
   const b = { x, y: GROUND, vx: 0, vy: -JUMP_V, push: 0 };
-  return play(b, ball, side, foe, (j) => (j >= plan.from ? plan.dir : 0));
+  return play(b, ball, side, foe, (j) => (j >= plan.from ? plan.dir : 0), wall && { b: { x: wall.x, y: GROUND, vx: 0, vy: 0, push: 0 }, wait: wall.wait });
 }
 
-/** Wspólny lot gluta i piłki do pierwszego zetknięcia. dirAt: dokąd napiera w kolejnych tickach. */
-function play(b, ball, side, foe, dirAt) {
+/** Wspólny lot gluta i piłki do pierwszego zetknięcia. dirAt: dokąd napiera w kolejnych tickach. wall: blokujący, który skoczy za `wait` ticków. */
+function play(b, ball, side, foe, dirAt, wall = null) {
   for (let j = 0; j < 55; j++) {
     const input = BTN.up | press(dirAt(j), side);
+    if (wall) block(wall, side, j);
     for (let n = 0; n < SUB; n++) {
       moveBlob(b, input, side, null);
       moveBall(ball, null);
@@ -322,12 +428,48 @@ function play(b, ball, side, foe, dirAt) {
       launch(ball, c.nx, c.ny, b.y < GROUND ? forceOf(b.push, c.nx) : 0);
       const end = outcome(ball, side, foe);
       end.t = j;
+      if (wall && end.over) end.blocked = stopped(ball, side, wall, j, b.x);
       return end;
     }
     if (b.y >= GROUND || ball.y > GROUND - BALL_R - 2) return null;
   }
   return null;
 }
+
+/** Jeden tick blokującego: idzie do siatki, a gdy przyjdzie pora, skacze i napiera na nią. */
+function block(wall, side, j) {
+  const { b, wait } = wall;
+  const input = press(1, 1 - side) | (b.y < GROUND || j >= wait ? BTN.up : 0);
+  if (b.y >= GROUND && j >= wait) b.vy = -JUMP_V;
+  for (let n = 0; n < SUB; n++) moveBlob(b, input, 1 - side, null);
+}
+
+/** Wartość ataku, który trafia w blok, albo undefined, gdy piłka go minie. */
+function stopped(from, side, wall, j, me) {
+  const ball = { x: from.x, y: from.y, vx: from.vx, vy: from.vy };
+  for (let k = 1; k < 45 && ball.y < GROUND - BALL_R; k++) {
+    block(wall, side, j + k);
+    for (let n = 0; n < SUB; n++) {
+      moveBall(ball, null);
+      const c = contact(ball, wall.b);
+      if (!c) continue;
+      ball.x = c.x;
+      ball.y = c.y;
+      launch(ball, c.nx, c.ny, wall.b.y < GROUND ? forceOf(wall.b.push, c.nx) : 0);
+      const back = outcome(ball, 1 - side, me);
+      return back.over ? -24 - Math.max(-12, Math.min(20, back.late)) : -12;
+    }
+    if (Math.abs(ball.x - NET.x) > 250 && !onSide(ball.x, side)) break;
+  }
+  return undefined;
+}
+
+const HOP = (() => { // ile trwa najkrótszy podskok
+  const b = { x: HOME[0], y: GROUND, vx: 0, vy: -JUMP_V, push: 0 };
+  let k = 0;
+  do { for (let n = 0; n < SUB; n++) moveBlob(b, k ? 0 : BTN.up, 0, null); k++; } while (b.y < GROUND);
+  return k;
+})();
 
 // W powietrzu: dokąd napierać teraz, a dokąd za chwilę
 const TURNS = [];
@@ -338,14 +480,18 @@ function fly(s, side, m, foe) {
   const me = s.blobs[side];
   const air = (m.air ??= { from: 0, dir: 0, t: s.t, at: -9 });
   if (air.block) return BTN.up | press(1, side);
+  if (air.fake !== undefined) return walk(me, air.fake, 4.3);
   const incoming = onSide(s.ball.x, side) && s.touches[side] < MAX_TOUCHES && s.t - s.lastTouch[side] > 12;
   if (incoming && s.t - air.at >= 3) {
     air.at = s.t;
     let best = null;
+    const him = s.blobs[1 - side];
+    const wait = him.y < GROUND ? 0 : 3; // stoi przy siatce, więc zaraz skoczy
+    const wall = m.dodge && Math.abs(him.x - NET.x) < 190 && (him.y < GROUND || m.blocks > 0.3);
     const keep = (j) => (s.t - air.t + j >= air.from ? air.dir : 0);
     const now = air.turn ? (j) => (s.t - air.turnAt + j >= air.turn[1] ? air.turn[2] : air.turn[0]) : keep;
     const rate = (dirAt) => {
-      const end = play({ ...me }, { x: s.ball.x + m.dx, y: s.ball.y, vx: s.ball.vx, vy: s.ball.vy }, side, foe, dirAt);
+      const end = play({ ...me }, { x: s.ball.x + m.dx, y: s.ball.y, vx: s.ball.vx, vy: s.ball.vy }, side, foe, dirAt, wall && { b: { ...s.blobs[1 - side] }, wait });
       if (!end) return NEVER;
       if (end.over) return value(end, m);
       return s.touches[side] < MAX_TOUCHES - 1 ? -30 : -60;
@@ -370,6 +516,20 @@ function defend(s, side, m) {
   const away = side ? 1 : -1;
   const home = HOME[side];
   if (onSide(s.ball.x, side) || (!m.guard && !m.wall)) return walk(me, home, 10);
+
+  if (m.front && s.touches[1 - side] > 0) {
+    // Zasłona: czeka przy samej siatce i skacze parę ticków po atakującym
+    const low = flight(s.ball).find((p) => p.vy > 0 && p.y >= GROUND - 330);
+    if (low && !onSide(low.x, side) && Math.abs(low.x - NET.x) < 330) {
+      m.up = foe.y < GROUND - 20 && Math.abs(foe.x - NET.x) < 330 ? (m.up ?? 0) + 1 : 0;
+      if (m.up >= m.front && foe.vy < 600) {
+        m.up = 0;
+        m.air = { block: true };
+        return BTN.up | press(1, side);
+      }
+      return walk(me, NET.x + away * AT_NET, 4);
+    }
+  }
 
   if (m.wall && s.touches[1 - side] > 0) {
     // Blok: pod siatkę, gdy piłka schodzi blisko niej, i skok razem z atakującym
@@ -465,6 +625,8 @@ function serve(s, side, m) {
   const go = walk(me, m.serveAt.x, 4.3);
   if (go || Math.abs(me.vx) > 6) return go;
   if (m.serveAt.wait-- > 0) return 0;
+  if (m.dodge && m.serveAt.wait < -90) m.serveAt = null; // chybił, więc ustawia się od nowa
+  if (!m.serveAt) return 0;
   m.air = { from: 0, dir: 0, t: s.t, at: s.t + 60 };
   return BTN.up;
 }

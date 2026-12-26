@@ -12,7 +12,7 @@ export const MASTER_SKINS = {
 };
 
 /** Wypełnia i obrysowuje bieżącą ścieżkę. */
-function paint(ctx, fill, line = INK, width = 2) {
+export function paint(ctx, fill, line = INK, width = 2) {
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.lineWidth = width;
@@ -20,13 +20,13 @@ function paint(ctx, fill, line = INK, width = 2) {
   ctx.stroke();
 }
 
-function down(ctx, y0, y1, ...colors) {
+export function down(ctx, y0, y1, ...colors) {
   const g = ctx.createLinearGradient(0, y0, 0, y1);
   colors.forEach((c, i) => g.addColorStop(i / (colors.length - 1), c));
   return g;
 }
 
-const sway = (f, max = 1.2) => Math.max(-max, Math.min(max, f.hat.value));
+export const sway = (f, max = 1.2) => Math.max(-max, Math.min(max, f.hat.value));
 
 // ---------- Kominiarz: cylinder, szczotka na plecach, złoty guzik na szczęście ----------
 

@@ -16,11 +16,11 @@ const SMASHED = 0.35; // od tej siły odbicie brzmi i wygląda jak ścięcie
 
 export { drawPortrait } from './glut.js';
 
-/** rival: przeciwnik z game.json w grze solo. side: po której stronie stoi w niej gracz. prizes: ile nagród ma (złoty pompon za Halnego, korona za Panią Zimę). */
+/** rival: przeciwnik z game.json w grze solo. side: po której stronie stoi w niej gracz. prizes: ile nagród ma (złoty pompon za Halnego, korona za Panią Zimę, gwiazda za Heroda). */
 export function createView({ audio, calm, rival = null, side: own = 0, prizes = 0 }) {
   const skins = PLAYERS.map((skin, i) => {
     if (i !== own) return rival ? RIVAL_SKINS[rival.id] : skin;
-    return prizes > 1 ? { ...skin, costume: 'crown' } : { ...skin, gold: prizes > 0 };
+    return prizes > 1 ? { ...skin, costume: prizes > 2 ? 'star' : 'crown' } : { ...skin, gold: prizes > 0 };
   });
   const GLOW = skins.map((s) => rgb(s.base));
   const back = document.createElement('canvas');

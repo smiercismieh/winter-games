@@ -13,6 +13,8 @@ const rng = (seed) => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>>
 const sent = (sim, s) => JSON.stringify(sim.pack ? sim.pack(s) : s).length;
 const finite = (x) => (typeof x === 'number' ? Number.isFinite(x) : x === null || typeof x !== 'object' || Object.values(x).every(finite));
 const range = (n) => Array.from({ length: n }, (_, i) => i);
+/** Do którego rywala kolejność mierzą mecze botów. Dalej mierzy ją model człowieka w tests/siatkogluty-human.js. */
+const LADDER = { siatkogluty: 12 };
 
 for (const game of discoverGames(ROOT)) {
   const dir = join(ROOT, 'games', game.id);
@@ -169,7 +171,7 @@ for (const game of discoverGames(ROOT)) {
       assert.ok(game.rivals.at(-1).prize && game.rivals.every((r) => !r.prize || (r.prize.title && r.prize.text)), 'ostatni rywal ma nagrodę');
       const report = [];
       const rounds = 16; // najlepsi grają ze sobą długo
-      for (let i = 1; i < ids.length; i++) {
+      for (let i = 1; i < Math.min(ids.length, LADDER[game.id] ?? Infinity); i++) {
         let won = 0;
         for (let seed = 0; seed < rounds; seed++) {
           const side = seed % 2;

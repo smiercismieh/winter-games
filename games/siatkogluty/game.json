@@ -21,7 +21,13 @@
     { "id": "zawiadowca", "name": "Zawiadowca", "about": "Atakuje z pierwszej piłki. Nie ma kiedy odetchnąć.", "hello": "Proszę wsiadać, odjazd!", "wins": "Zgodnie z rozkładem.", "loses": "Opóźnienie może ulec zmianie." },
     { "id": "dzwonnik", "name": "Dzwonnik", "about": "Cierpliwie wystawia, a potem wali z samej góry.", "hello": "Komu dziś zadzwonić?", "wins": "Bim-bam.", "loses": "Sznur się zerwał." },
     { "id": "lis", "name": "Lis", "about": "Patrzy, dokąd biegniesz, i gra w drugą stronę.", "hello": "Już wiem, gdzie pobiegniesz.", "wins": "Tropy prowadziły gdzie indziej.", "loses": "Dałem się podejść." },
-    { "id": "zima", "name": "Pani Zima", "about": "Umie wszystko i prawie się nie myli.", "hello": "Tu rządzę ja.", "wins": "Do zobaczenia za rok.", "loses": "Idzie wiosna.", "prize": { "title": "Pani Zima pokonana!", "text": "Jej lodowa korona jest teraz twoja." } }
+    { "id": "zima", "name": "Pani Zima", "about": "Umie wszystko i prawie się nie myli.", "hello": "Tu rządzę ja.", "wins": "Do zobaczenia za rok.", "loses": "Idzie wiosna.", "prize": { "title": "Pani Zima pokonana!", "text": "Jej lodowa korona jest teraz twoja." } },
+    { "id": "turon", "name": "Turoń", "about": "Skacze na niby. Patrz na piłkę, a nie na rogi.", "hello": "Kłap, kłap!", "wins": "I kto tu skakał na próżno?", "loses": "Rogi w dół. Dobra zabawa była." },
+    { "id": "gwiazdor", "name": "Gwiazdor", "about": "Raz gra pod same gwiazdy, a raz prosto w podłogę.", "hello": "Patrz w górę.", "wins": "Dalej świecę.", "loses": "Spadła gwiazda. Pomyśl życzenie." },
+    { "id": "smierc", "name": "Śmierć", "about": "Nigdy się nie męczy. Czekaniem jej nie pokonasz.", "hello": "Mam czas.", "wins": "Kosa ostra jak co roku.", "loses": "Przyjdę kiedy indziej." },
+    { "id": "diabel", "name": "Diabeł", "about": "Gra po taśmie: piłka tańczy na siatce i spada, gdzie chce.", "hello": "Tu jest siatka pogrzebana.", "wins": "Diabeł tkwi w szczegółach.", "loses": "Niech to siatka porwie!" },
+    { "id": "aniol", "name": "Anioł", "about": "Pamięta, skąd piłka nie wróciła, i gra tam znowu.", "hello": "Wszystko widzę.", "wins": "Skrzydeł nawet nie użyłem.", "loses": "Niebiańska gra. Gratuluję." },
+    { "id": "herod", "name": "Król Herod", "about": "Umie to, co wszyscy kolędnicy razem, i widzi twój blok.", "hello": "Kto śmie wchodzić do pałacu?", "wins": "Korona zostaje u mnie.", "loses": "Zdejmijcie ze mnie tę koronę.", "prize": { "title": "Herod pokonany!", "text": "Kolędnicy oddają ci swoją gwiazdę. Teraz ty prowadzisz." } }
   ],
   "poster": { "seed": 9, "at": 9.05, "w": 520, "x": 375, "y": 396 }
 }

@@ -654,7 +654,7 @@ function rivalDialog(game) {
   const next = nextRival(game);
   const last = game.rivals.findIndex((r) => r.id === app.lastRival);
   return {
-    title: 'Wybierz rywala', plain: true, esc: closeAsk, focus: last >= 0 ? last : Math.min(next, game.rivals.length - 1), grid: game.rivals.length > 6 ? 'six folk' : '',
+    title: 'Wybierz rywala', plain: true, esc: closeAsk, focus: last >= 0 ? last : Math.min(next, game.rivals.length - 1), grid: game.rivals.length > 12 ? 'six folk many' : game.rivals.length > 6 ? 'six folk' : '',
     cards: game.rivals.map((r, i) => ({
       name: i > next ? '?' : r.name, about: r.about, hidden: i > next,
       mark: done[r.id] ? done[r.id].join(' : ') : i === next ? 'do pokonania' : '',

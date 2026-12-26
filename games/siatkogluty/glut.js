@@ -1,5 +1,6 @@
 // Postacie Siatkoglutów: ciało z galaretki, mina i strój. Ten sam kod rysuje grę i karty rywali w menu.
 import { glowSprite } from '/core/fx.js';
+import { CAROLER_COSTUMES, CAROLER_SKINS } from './carolers.js';
 import { MASTER_COSTUMES, MASTER_SKINS } from './costumes.js';
 import { BLOB, GROUND } from './sim.js';
 
@@ -19,6 +20,7 @@ export const RIVAL_SKINS = {
   mur: { costume: 'mur', brows: -0.6, light: '#d3dfd2', base: '#8ba38d', dark: '#566d5c', line: '#2f4337', confetti: ['#8ba38d', '#d3dfd2', '#7a5236', '#ffffff'] },
   halny: { costume: 'halny', brows: -1.5, light: '#ffffff', base: '#b9dcf4', dark: '#6b9ccd', line: '#274a7c', confetti: ['#b9dcf4', '#ffffff', '#ffc93c', '#d92b46'] },
   ...MASTER_SKINS,
+  ...CAROLER_SKINS,
 };
 
 function blobPath(ctx) {
@@ -126,9 +128,9 @@ export function drawGlut(ctx, b, f, { skin: s, side: i, ball, rally = false, tim
   ctx.ellipse(31, -48, 2, 3.4, 0.2, 0, TAU);
   ctx.fill();
 
-  wear.under?.(ctx, f, s, i, turnOf(ball.x - b.x));
+  wear.under?.(ctx, f, s, i, turnOf(ball.x - b.x), time);
   const cx = drawFace(ctx, b, f, s, ball, rally);
-  wear.front(ctx, f, s, i, cx);
+  wear.front(ctx, f, s, i, cx, time);
   ctx.restore();
 }
 
@@ -576,6 +578,7 @@ const COSTUMES = {
   mur: { front: ushanka },
   halny: { back: feather, front: highlander },
   ...MASTER_COSTUMES,
+  ...CAROLER_COSTUMES,
 };
 
 const still = (value = 0) => ({ value });
