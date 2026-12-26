@@ -1,4 +1,4 @@
-// Test w prawdziwej przeglądarce: node tools/e2e.js [id-gry | turniej | trojboj]
+// Test w prawdziwej przeglądarce: node tools/e2e.js [id-gry | turniej | trojboj | solo]
 // Dwa okna, sama klawiatura, pełny mecz po sieci. Zrzuty ekranu trafiają do .e2e/.
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { createApp, ROOT } from '../server/app.js';
 import { cupScenario } from './e2e-cup.js';
+import { soloScenario } from './e2e-solo.js';
 
 const out = join(ROOT, '.e2e');
 rmSync(out, { recursive: true, force: true });
@@ -502,6 +503,7 @@ async function gameScenario() {
 
 try {
   if (['turniej', 'trojboj'].includes(gameId)) await cupScenario({ server, open, shot, status, focused, log, trio: gameId === 'trojboj' });
+  else if (gameId === 'solo') await soloScenario({ browser, server, out, errors, shot, status, focused, log });
   else await gameScenario();
   assert.deepEqual(errors, []);
   console.log(`\nWszystko działa. Zrzuty: ${out}`);

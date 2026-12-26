@@ -16,6 +16,12 @@ Pierwsze uruchomienie pobiera kilka małych pakietów, więc wymaga internetu. P
 
 Gra otworzy się w przeglądarce. Kolejne osoby wpisują adres widoczny w menu (np. `http://192.168.0.12:2412`) albo skanują kod QR telefonem.
 
+### Solo, bez serwera
+
+Kliknij dwukrotnie `Graj solo.html`. To cała gra w jednym pliku: nie potrzebuje Node.js, serwera ani internetu i można ją komuś po prostu wysłać. Są w niej wszystkie gry, ale tylko z botami i rywalami.
+
+Postępy (rywale, kariera, rekordy) przeglądarka trzyma osobno dla wersji solo i dla gry z serwerem. Przenosi je odnośnik **przenieś postępy** w menu, pod imieniem: w jednej wersji „Zapisz do pliku”, w drugiej „Wczytaj z pliku”. Z dwóch wyników zostaje lepszy.
+
 ## Gry
 
 W menu stoją cztery główne tytuły i Trójbój. Starsze gierki i Turniej są za kaflem **Arcade** (`Enter` otwiera, `Esc` wraca).

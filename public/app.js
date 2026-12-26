@@ -9,6 +9,7 @@ import { Input } from '/core/input.js';
 import { LinkMeter } from '/core/link.js';
 import { drawLogo } from '/core/logo.js';
 import { setupNav } from '/core/nav.js';
+import { exportProgress, importProgress } from '/core/progress.js';
 import { recordOf } from '/core/records.js';
 import { WORLD as PODIUM, createPodium } from '/core/podium.js';
 import { LocalSession, NetSession } from '/core/session.js';
@@ -42,11 +43,16 @@ const input = new Input();
 const audio = new GameAudio(store.get('muted') === '1');
 const bar = new BarHider($('#swipe'));
 
-const info = await fetch('/api/info').then((r) => r.json());
+/** Wersja solo to jeden plik otwierany z dysku (tools/solo.js). Nie ma w niej serwera, więc nie ma też gry z innymi. */
+const solo = globalThis.GORLICJADA_SOLO ?? null;
+const info = solo ? { games: solo.games, urls: [] } : await fetch('/api/info').then((r) => r.json());
 const games = info.games;
 const menu = menuOf(games); // turniej i trójbój stoją w menu obok gier, starsze gry za kaflem Arcade
 const entries = [...menu.main, ...menu.arcade];
-const poster = (game) => (games.includes(game) ? `/games/${game.id}/poster.jpg` : `/${game.id}.jpg`);
+const poster = (game) => {
+  const url = games.includes(game) ? `/games/${game.id}/poster.jpg` : `/${game.id}.jpg`;
+  return solo ? solo.images[url] : url;
+};
 const isParty = (game) => playersOf(game).max > 2; // gra dla więcej niż dwóch osób
 
 const emptyLobby = () => ({ players: Array(MAX_SEATS).fill(null), proposal: null, match: null, seat: null });
@@ -60,7 +66,7 @@ const app = {
   stale: false, // serwer ma nowszą wersję gry niż ta strona
   replaced: false,
   play: null, // { mode: 'solo' | 'duo' | 'net', game, session, slot, players, … }
-  ask: store.get('name') ? null : 'name', // okno otwarte przez gracza: name | solo | garage | duo | net | install
+  ask: store.get('name') ? null : 'name', // okno otwarte przez gracza: name | solo | garage | duo | net | install | progress
   short: null, // długość turnieju wybrana w oknie przed startem
   attract: null,
   lastStage: null, // ostatnia trasa kariery
@@ -129,7 +135,7 @@ const inMatch = () => app.lobby.match?.slots.some((s) => s.seat === app.lobby.se
 const modules = new Map();
 function loadGame(id) {
   if (!modules.has(id)) {
-    const parts = ['sim', 'client', 'bot'].map((f) => import(`/games/${id}/${f}.js`));
+    const parts = ['sim', 'client', 'bot'].map((f) => import(`${solo ? 'app' : ''}/games/${id}/${f}.js`));
     modules.set(id, Promise.all(parts).then(([sim, client, bot]) => ({ sim, client, bot })).catch((e) => {
       modules.delete(id);
       throw e;
@@ -441,7 +447,7 @@ function renderHub() {
   document.documentElement.style.setProperty('--accent', g.accent ?? '#cf2747');
   $('#game-title').textContent = g.title;
   $('#game-desc').textContent = g.description;
-  $('#game-size').textContent = g === ARCADE ? `${menu.arcade.length} pozycji, dla 2-4 osób` : isParty(g) ? `2-${playersOf(g).max} osoby` : '2 osoby';
+  $('#game-size').textContent = solo ? '' : g === ARCADE ? `${menu.arcade.length} pozycji, dla 2-4 osób` : isParty(g) ? `2-${playersOf(g).max} osoby` : '2 osoby';
 
   const inside = menu.arcade.includes(g); // otwarta półka Arcade
   const tile = (x) => h('button', {
@@ -467,13 +473,13 @@ function renderHub() {
     }, true));
   }
   buttons.push(button('Zagraj solo', () => { audio.ui(); app.ask = 'solo'; render(); }, !buttons.length));
-  if (!isTouch) {
+  if (!isTouch && !solo) {
     buttons.push(button('Dwie osoby, jedna klawiatura', () => {
       audio.ui();
       if (isParty(g)) { app.ask = 'duo'; render(); } else beginPlay({ mode: 'duo', game: g });
     }));
   }
-  if (needsHomeScreen) buttons.push(button('Pełny ekran', () => { app.ask = 'install'; render(); }));
+  if (needsHomeScreen && !solo) buttons.push(button('Pełny ekran', () => { app.ask = 'install'; render(); }));
   keepFocus($('#actions'), buttons);
 
   keepFocus($('#room'), roomContent());
@@ -481,11 +487,17 @@ function renderHub() {
 
 function roomContent() {
   const { players, seat, match } = app.lobby;
+  const move = h('button', { class: 'me', type: 'button', onclick: () => { audio.ui(); app.ask = 'progress'; render(); } }, 'przenieś postępy');
+  const nameButton = () => h('button', { class: 'me', type: 'button', onclick: () => { app.ask = 'name'; render(); } }, 'zmień imię');
+  if (solo) {
+    return [h('div', { class: 'crew one' }, h('div', { class: 'seat', style: '--c:var(--p1)' }, h('span', { class: 'who' }, store.get('name') ?? ''),
+      h('span', { class: 'cap' }, 'Wersja solo, działa bez serwera'), h('div', { class: 'mine' }, nameButton(), move)))];
+  }
   if (!app.joined) return [h('p', { class: 'cap' }, 'Łączę z serwerem gry…')];
   if (seat === null) return [h('p', {}, 'Wszystkie miejsca są zajęte, więc na razie możesz grać na tym urządzeniu.')];
   const url = info.urls[0];
   const present = players.map((p, i) => ({ p, i })).filter((x) => x.p);
-  const rename = (i) => i === seat && h('button', { class: 'me', type: 'button', onclick: () => { app.ask = 'name'; render(); } }, 'zmień imię');
+  const rename = (i) => i === seat && (present.length > 1 ? nameButton() : h('div', { class: 'mine' }, nameButton(), move));
   const out = [];
 
   if (present.length < 2) {
@@ -502,7 +514,7 @@ function roomContent() {
       h('div', {}, h('div', { class: 'tally' }, String(a.p.wins), h('i', {}, ':'), String(b.p.wins)), h('div', { class: 'cap' }, 'wygrane mecze'), a.p.cups + b.p.cups > 0 && h('div', { class: 'cap' }, `puchary ${a.p.cups} : ${b.p.cups}`)),
       seatEl(b)));
   } else {
-    out.push(h('div', { class: 'crew' }, ...present.map(({ p, i }) => h('div', { class: 'seat', style: `--c:var(--p${i + 1})` },
+    out.push(h('div', { class: `crew${present.length > 1 ? '' : ' one'}` }, ...present.map(({ p, i }) => h('div', { class: 'seat', style: `--c:var(--p${i + 1})` },
       h('span', { class: 'who' }, p.name), h('span', { class: 'cap' }, `wygrane: ${p.wins}${p.cups ? `, puchary: ${p.cups}` : ''}`), rename(i)))));
   }
   if (match) out.push(h('p', { class: 'cap left' }, `Trwa mecz: ${match.slots.filter((s) => s.seat !== null).map((s) => s.name).join(', ')}`));
@@ -576,6 +588,14 @@ function currentDialog() {
 
   const invite = inviteDialog();
   if (invite) return invite;
+  if (app.ask === 'progress') {
+    return {
+      title: 'Przenieś postępy', plain: true, esc: closeAsk,
+      text: `Pokonani rywale, kariera i rekordy są zapisane osobno w grze z serwerem i w wersji solo. ${solo ? 'Zapisz je tu do pliku i wczytaj w grze z serwerem albo na odwrót.' : 'Zapisz je tu do pliku i wczytaj w „Graj solo” albo na odwrót.'}`,
+      note: 'Przy wczytywaniu zostaje lepszy z dwóch wyników.',
+      acts: [['Zapisz do pliku', saveProgress], ['Wczytaj z pliku', loadProgress], ['Wróć', closeAsk]],
+    };
+  }
   if (app.ask === 'garage') return garageDialog(app.selected);
   if (app.ask === 'solo' || app.ask === 'duo' || app.ask === 'net') return botDialog(app.ask);
   if (app.ask === 'install') {
@@ -914,6 +934,30 @@ function saveName() {
   closeAsk();
 }
 
+function saveProgress() {
+  audio.ui();
+  const url = URL.createObjectURL(new Blob([exportProgress(games, store.get)], { type: 'application/json' }));
+  h('a', { href: url, download: 'gorlicjada-postepy.json' }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  toast('Plik z postępami jest w folderze Pobrane');
+}
+
+function loadProgress() {
+  audio.ui();
+  const field = h('input', { type: 'file', accept: '.json,application/json' });
+  field.addEventListener('change', async () => {
+    const changes = importProgress(games, store.get, await field.files[0].text().catch(() => ''));
+    if (!changes) { toast('To nie jest plik z postępami z GORLICJADY'); return; }
+    Object.entries(changes).forEach(([key, value]) => store.set(key, value));
+    toast(Object.keys(changes).length ? 'Postępy wczytane' : 'Ten plik nie ma nic nowego');
+    app.lastRival = null;
+    app.lastStage = null;
+    closeAsk();
+    if (!app.play) startAttract(); // glut w menu mógł dostać nagrodę
+  });
+  field.click();
+}
+
 function closeAsk() {
   app.ask = null;
   app.short = null;
@@ -1007,7 +1051,9 @@ function onLobby(lobby) {
 }
 
 const meter = new LinkMeter((m) => (m.t === 'p' ? conn.fast(m) : conn.send(m)));
-const conn = new Connection({
+/** W wersji solo nikt nie słucha, więc wiadomości do serwera po prostu przepadają. */
+const nobody = { fastLink: { fresh: false }, greet() {}, send() {}, fast() {} };
+const conn = solo ? nobody : new Connection({
   hello: () => store.get('name') && { token: store.get('token'), name: store.get('name') },
   onStatus: (online) => {
     app.online = online;

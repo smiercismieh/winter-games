@@ -6,6 +6,17 @@ Instrukcja dla kogoś, kto robi to pierwszy raz, na komputerze z **Windows** alb
 
 Za pierwszym razem potrzebujesz internetu i około 10 minut. Później wystarczy podwójne kliknięcie.
 
+## Chcesz grać tylko w pojedynkę?
+
+Wtedy niczego nie instalujesz:
+
+1. Pobierz i rozpakuj grę tak, jak w [kroku 2](#krok-2-pobierz-grę).
+2. Otwórz folder **winter-games-main** i kliknij dwukrotnie **Graj solo** (albo **Graj solo.html**, to ten sam plik). Gra otworzy się w przeglądarce.
+
+To wszystko, internet nie jest już potrzebny. Kończysz, zamykając kartę przeglądarki.
+
+Żeby grać z kimś, przejdź wszystkie kroki poniżej.
+
 ## Krok 1. Zainstaluj Node.js
 
 Node.js to darmowy program, bez którego gra nie ruszy. Instalujesz go tylko raz.
@@ -110,6 +121,7 @@ Kliknij dwukrotnie **Start Windows** albo **Start Mac** i gotowe. Internet nie j
 
 ### Zniknęły postępy z gry solo
 
+- **Graj solo** i gra uruchamiana plikiem **Start** pamiętają postępy osobno. Żeby je przenieść, kliknij w menu **przenieś postępy** (pod imieniem) i wybierz **Zapisz do pliku**. Potem otwórz drugą wersję, kliknij to samo i wybierz **Wczytaj z pliku**.
 - Każda przeglądarka pamięta je osobno. Graj zawsze w tej samej.
 - Być może działa jeszcze poprzednie okno z tekstem i gra otworzyła się pod innym adresem. Zamknij wszystkie takie okna i uruchom ją od nowa.
 

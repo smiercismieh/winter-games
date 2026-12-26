@@ -72,8 +72,13 @@ shared/   stałe, Match i punktacja turnieju: wspólne dla serwera i przeglądar
 public/   HUB (app.js, app.css) i silnik (core/)
 games/    po jednym katalogu na grę, wykrywane automatycznie
 tests/    kontrakt gier, pokój, symulacja sieci
-tools/    test w dwóch prawdziwych przeglądarkach i plakaty gier
+tools/    test w dwóch prawdziwych przeglądarkach, plakaty gier i składanie wersji solo
 ```
+
+**Wersja solo** (`Graj solo.html`): na prośbę użytkownika gra w pojedynkę działa bez serwera, a granie z innymi jest w niej całkiem wyłączone, także na wspólnej klawiaturze. To jeden plik otwierany z dysku, składany przez `npm run solo` (`tools/solo.js`) z tego samego kodu.
+- Po każdej zmianie w `public/`, `shared/` i `games/` uruchom `npm run solo` i dołącz plik do commita. Nieaktualny zatrzymuje `npm test`. Nie poprawiaj go ręcznie
+- Nowa gra trafia do niego sama, o ile wczytuje tylko moduły przez zwykły `import`. Z dysku nie działa `fetch`, a obrazek albo dźwięk z pliku trzeba by dopisać do `images` w `tools/solo.js`
+- W `app.js` o wersji solo mówi stała `solo`. Postępy przenosi `core/progress.js`; nowy rodzaj zapisu w przeglądarce dopisz tam do `partsOf`
 
 ## Nowa gra: `games/<id>/`
 
@@ -153,7 +158,7 @@ Każda gra ma inną porę i miejsce: Siatkogluty to zmierzch na wsi, Łyżwy le�
 ## Gotowe znaczy
 
 1. `npm test` przechodzi. Kontrakt sam obejmuje nową grę: koniec każdego meczu, równe miejsca, poziomy bota, rozmiar stanu i pełny mecz przez Wi-Fi gubiące pakiety. Test wypisuje też, ile trwa mecz.
-2. `npm run e2e -- <id>` przechodzi (wymaga zainstalowanego Chrome). Po zmianach w menu, zapraszaniu i turnieju także `npm run e2e -- turniej` i `npm run e2e -- trojboj`.
+2. `npm run e2e -- <id>` przechodzi (wymaga zainstalowanego Chrome). Po zmianach w menu, zapraszaniu i turnieju także `npm run e2e -- turniej` i `npm run e2e -- trojboj`, a na koniec `npm run solo` i `npm run e2e -- solo`.
 3. Zrzuty z `.e2e/` są **obejrzane**, nie tylko wygenerowane: menu, mecz, pauza, wynik, telefon. Sprawdź oba okna meczu: 16:10 i MacBook z paskiem przeglądarki (1512×830).
 4. Plakat w menu jest czytelny jako mała karta.
 5. README ma nową grę na liście.
