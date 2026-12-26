@@ -4,6 +4,8 @@
 
 ## Uruchomienie
 
+**Robisz to pierwszy raz? Zajrzyj do [instrukcji krok po kroku](INSTRUKCJA.md)** dla Windows i macOS. Poniżej jest wersja skrócona.
+
 Potrzebny jest [Node.js](https://nodejs.org) w wersji 20 lub nowszej, i to tylko na jednym komputerze.
 
 - **Mac:** kliknij dwukrotnie `Start Mac.command`
@@ -42,7 +44,7 @@ W każdą można grać po sieci, solo z botami (w Siatkoglutach z rywalami, w Au
 | | Własny komputer | Wspólna klawiatura: lewy | Wspólna klawiatura: prawy |
 | --- | --- | --- | --- |
 | Ruch | strzałki albo W A S D | W A S D | strzałki |
-| Główna akcja | spacja lub Enter | spacja | Enter |
+| Główna akcja | spacja | spacja | Enter |
 
 Główna akcja to figiel w Elfich figlach, bombka w Bombkach, marchewka albo kula w Kuligu, skok i rzut karpiem w Łap karpia, a w Kraksie i Śnieżnej bitwie przytrzymanie ładuje ślizg albo rzut. W Śnieżnej bitwie strzałka w górę to skok, a w dół kucanie i lepienie. W Siatkoglutach skacze zarówno strzałka w górę, jak i główna akcja. W Skokach strzałka w górę rusza z belki, wybija z progu i ląduje telemarkiem, w prawo kładzie skoczka na nartach, w lewo go podnosi, a w dół to pewniejsze lądowanie na dwie nogi, za które sędziowie dają mniej. Za mocne wychylenie kończy się saltem. Kto akurat nie skacze, może strzałką w górę zatrąbić z trybun. W Autokrosie strzałka w górę to gaz, w dół hamulec i wsteczny, lewo i prawo skręcają, a główna akcja włącza nitro; żeby naprawić auto i dolać nitro, zatrzymaj się na pasie serwisowym przy linii startu. W Łyżwach wystarczą dwa klawisze: lewo i prawo skręcają krasnala względem kierunku jazdy.
 

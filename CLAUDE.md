@@ -157,6 +157,7 @@ Każda gra ma inną porę i miejsce: Siatkogluty to zmierzch na wsi, Łyżwy le�
 3. Zrzuty z `.e2e/` są **obejrzane**, nie tylko wygenerowane: menu, mecz, pauza, wynik, telefon. Sprawdź oba okna meczu: 16:10 i MacBook z paskiem przeglądarki (1512×830).
 4. Plakat w menu jest czytelny jako mała karta.
 5. README ma nową grę na liście.
+6. `INSTRUKCJA.md` (dla kogoś, kto uruchamia grę pierwszy raz, prostym językiem, Windows i macOS) nadal się zgadza. Trzeba ją poprawić, gdy zmieniają się pliki startowe, port albo napisy na przyciskach w menu. Obrazek `docs/menu.jpg` ma przykładowe imię i adres, nie prawdziwe.
 
 Podgląd w trakcie pracy: `npm run dev`. Tryb LAN na jednym komputerze: drugie okno otwórz jako incognito, bo zwykła druga karta przejmuje miejsce pierwszej.
 
